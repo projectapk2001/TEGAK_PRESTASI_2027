@@ -233,4 +233,33 @@ const keluar=()=>{sb.auth.signOut();logout()};$("#logoutSide").onclick=keluar;$(
 load().catch(fail);
 sb.auth.getSession().then(r=>{if(r.data.session)masuk(r.data.session.user).catch(fail)});
 </script>
+<style>.viewer{margin:10px 0;padding:10px;border:1px solid var(--line);border-radius:12px}.viewer img{max-width:100%;max-height:70vh;display:block;margin:auto}.viewer iframe{width:100%;height:70vh;border:0;background:#fff}.lg{width:28px;height:28px;object-fit:cover;border-radius:50%;vertical-align:middle;margin-right:8px}.podium-item .lg{width:48px;height:48px}.sub td{font-weight:700;color:var(--gold2)}</style>
+<script>
+// lihat berkas di dalam aplikasi, hanya satu yang terbuka
+const closeViewer=()=>document.querySelector(".viewer")?.remove();
+async function openSavedDoc(pid,dk){
+ const key=pid+"::"+dk,old=document.querySelector(".viewer"),same=old?.dataset.key===key;closeViewer();if(same)return;
+ const x=db.people.find(p=>p.id===pid)||db.submissions.find(s=>s.personId===pid),host=document.getElementById(`preview-${pid}-${dk}`);if(!host)return;
+ const box=document.createElement("div");box.className="viewer";box.dataset.key=key;box.textContent="Memuat...";(host.closest(".doc-grid")||host).after(box);
+ try{const url=safe(must(await sb.storage.from("berkas").createSignedUrl(path(key),600)).signedUrl),img=x?.documents?.[dk]?.type?.startsWith("image/");
+  box.innerHTML=`<button type="button" class="mini-link" onclick="closeViewer()">✕ Tutup</button> <a class="mini-link" target="_blank" rel="noopener" href="${url}">Buka penuh</a>`+(img?`<img src="${url}" alt="Berkas">`:`<iframe src="${url}" title="Berkas"></iframe>`);
+  box.scrollIntoView({behavior:"smooth",block:"nearest"})}catch(e){box.remove();fail(e)}}
+function toggleRegDocs(key){const t=document.getElementById("docs-"+key),open=!t.classList.contains("open");closeViewer();document.querySelectorAll(".doc-panel.open").forEach(e=>e.classList.remove("open"));t.classList.toggle("open",open)}
+function showDocs(id){const row=document.getElementById("list-"+id),open=row.hidden;closeViewer();document.querySelectorAll("[id^=list-]").forEach(e=>e.hidden=true);row.hidden=!open}
+function documents(){return `<div class="card"><h3>Daftar Kelengkapan Berkas</h3><div class="tablebox"><table><thead><tr><th>Nama</th><th>Kategori</th><th>Pangkalan</th><th>Status</th><th>Aksi</th></tr></thead><tbody>${ordered(visiblePeople()).map(p=>`<tr><td>${safe(p.name)}</td><td>${safe(p.role||"Peserta")}</td><td>${safe(p.base)}</td><td><span class="tag ${p.docs?"":"warn"}">${p.docs?"Lengkap":"Belum lengkap"}</span></td><td><button class="mini-link" onclick="showDocs('${p.id}')">Lihat berkas (${Object.keys(p.documents||{}).length}/8)</button>${me.role==="admin"?` <button class="mini-link" onclick="toggleDoc('${p.id}')">Ubah status</button>`:""}</td></tr><tr id="list-${p.id}" hidden><td colspan="5">${REQUIRED_DOCS.map((l,i)=>`<div id="preview-${p.id}-d${i}">${l}: ${p.documents?.["d"+i]?`<button class="mini-link" onclick="openSavedDoc('${p.id}','d${i}')">Lihat</button>`:'<span class="muted">belum ada</span>'}</div>`).join("")}</td></tr>`).join("")||'<tr><td colspan="5">Belum ada peserta.</td></tr>'}</tbody></table></div></div>`}
+
+// Bindap tampil sebagai bagian tersendiri
+function grouped(list,cols,row){let base=null,kind=null,n=0;return ordered(list).map(p=>{let h="";const k=/^Bind/.test(p.role||"")?"Bindap":"Peserta";if(p.base!==base){base=p.base;kind=null;h+=`<tr class="group"><td colspan="${cols}">Pangkalan: ${safe(base)}</td></tr>`}if(k!==kind){kind=k;n=0;h+=`<tr class="sub"><td colspan="${cols}">Data ${k}</td></tr>`}return h+row(p,++n)}).join("")}
+
+// logo pangkalan
+let LOGOS=new Map();
+const baseLoad=load;
+load=async function(){await baseLoad();if(!me)return;const r=await sb.rpc("logo_pangkalan");if(!r.error){LOGOS=new Map(r.data.map(x=>[x.name,x.logo]));decorate()}};
+function logoImg(n){const i=new Image();i.className="lg";i.alt="";i.src=LOGOS.get(n);return i}
+function decorate(){document.querySelectorAll("#content td,#content .podium-item b").forEach(el=>{if(el.querySelector(".lg"))return;const t=el.textContent.replace(/^Pangkalan: /,"");const names=el.tagName==="B"?t.split(" / "):[t];names.filter(n=>LOGOS.get(n)).reverse().forEach(n=>el.prepend(logoImg(n)))})}
+new MutationObserver(decorate).observe($("#content"),{childList:true,subtree:true});
+const baseSettings=settings;
+settings=function(){const h=baseSettings();if(me.role==="admin")return h;const l=LOGOS.get(me.name);return `<div class="card" style="margin-bottom:16px"><h3>Logo Pangkalan</h3>${l?`<img src="${safe(l)}" alt="Logo" style="width:120px;height:120px;object-fit:contain">`:'<p class="muted">Belum ada logo.</p>'}<div class="field"><label>Pilih gambar logo</label><input type="file" accept="image/*" id="logoInput"></div></div>`+h};
+$("#content").addEventListener("change",async e=>{if(e.target.id!=="logoInput"||!e.target.files[0])return;try{const b=await createImageBitmap(e.target.files[0]),c=document.createElement("canvas"),s=Math.min(1,160/Math.max(b.width,b.height));c.width=Math.round(b.width*s);c.height=Math.round(b.height*s);c.getContext("2d").drawImage(b,0,0,c.width,c.height);must(await sb.rpc("simpan_logo",{p:c.toDataURL("image/png")}));await load();go("pengaturan");msg("Logo disimpan")}catch(err){fail(err)}});
+</script>
 </body></html>
