@@ -164,16 +164,16 @@ function rows(){let o={};for(let k of["people","submissions"])for(let x of db[k]
  if(me?.role==="admin"){o["app|info"]=JSON.stringify(db.info);o["app|competitions"]=JSON.stringify(db.competitions);o["app|trash"]=JSON.stringify(db.trash.filter(t=>t.type==="Data Peserta"))}return o}
 async function load(){
  await queue;
- const [r,a]=await Promise.all([sb.from("records").select(),sb.from("app").select()]).then(x=>x.map(must));
+ const [r,a,pr]=await Promise.all([sb.from("records").select(),sb.from("app").select(),me?(me.role==="admin"?sb.from("profiles").select():sb.rpc("daftar_pangkalan")):{data:[]}]).then(x=>x.map(must));
  const app=Object.fromEntries(a.map(x=>[x.key,x.data]));
  db.info={...starter.info,...app.info};db.competitions=app.competitions||[];db.trash=app.trash||[];
  for(let k of["people","submissions"])db[k]=r.filter(x=>x.kind===k).map(x=>x.data);
  if(!me)return;
- if(me.role==="admin"){const p=must(await sb.from("profiles").select());
+ if(me.role==="admin"){const p=pr;
   db.users=p.filter(u=>u.role==="member"||u.role==="admin");db.requests=p.filter(u=>u.role==="pending");
   snap=rows();
   db.trash.push(...p.filter(u=>u.role==="nonaktif").map(data=>({type:"Akun Pangkalan",data})))}
- else{const n=must(await sb.rpc("daftar_pangkalan"));db.users=n.map(name=>name===me.name?me:{name,role:"member"});db.requests=[];snap=rows()}
+ else{const n=pr;db.users=n.map(name=>name===me.name?me:{name,role:"member"});db.requests=[];snap=rows()}
 }
 function persist(){const now=rows(),old=snap;snap=now;
  queue=queue.then(async()=>{
@@ -219,13 +219,14 @@ async function masuk(user){
 document.addEventListener("submit",async e=>{
  const id=e.target.id;if(!["loginForm","requestForm","accountForm","adminPassForm","profileForm"].includes(id))return;
  e.preventDefault();e.stopPropagation();const f=Object.fromEntries(new FormData(e.target));
+ const b=e.target.querySelector("button:not([type=button])");if(b?.disabled)return;const t=b?.innerHTML;if(b){b.disabled=true;b.textContent="Memproses..."}
  try{
   if(id==="loginForm"){const r=await sb.auth.signInWithPassword({email:mail(clean($("#username").value)),password:$("#password").value});if(r.error)return msg("Username atau password salah.");await masuk(r.data.user)}
   if(id==="requestForm"){await daftar(sb,f);e.target.reset();await load();await sb.auth.signOut();done()}
   if(id==="accountForm"){const tmp=supabase.createClient(URL_SB,KEY,{auth:{persistSession:false,autoRefreshToken:false,storageKey:"tmp"}});await setRole(await daftar(tmp,f),"member")}
   if(id==="adminPassForm"){if(f.next!==f.again)return msg("Ulangan sandi tidak sama");const c=await sb.auth.signInWithPassword({email:mail(me.username),password:f.old});if(c.error)return msg("Sandi lama salah");must(await sb.auth.updateUser({password:f.next}));e.target.reset();msg("Sandi diubah")}
   if(id==="profileForm"){if(clean(f.username)!==me.username)msg("Username hanya bisa diubah Admin");if(f.password)must(await sb.auth.updateUser({password:f.password}));must(await sb.rpc("ubah_profil",{p_phone:f.phone,p_email:f.email,p_address:f.address}));Object.assign(me,{phone:f.phone,email:f.email,address:f.address});go("pengaturan");msg("Profil disimpan")}
- }catch(err){fail(err)}
+ }catch(err){fail(err)}finally{if(b){b.disabled=false;b.innerHTML=t}}
 },true);
 document.addEventListener("click",e=>{if(e.target.closest("[data-go]"))refresh()});
 const keluar=()=>{sb.auth.signOut();logout()};$("#logoutSide").onclick=keluar;$("#logoutTop").onclick=keluar;
