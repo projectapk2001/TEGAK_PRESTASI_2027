@@ -433,4 +433,94 @@ settings=function(){
   <div class="card" id="editProfil" style="margin-top:16px" hidden><h3>Edit profil</h3><form id="profileForm">${isi("Username (diubah oleh Admin)","username",me.username,"readonly")}${isi("Nomor WhatsApp","phone",me.phone)}${isi("Email","email",me.email,'type="email"')}<div class="field"><label>Alamat</label><textarea name="address">${safe(me.address||"")}</textarea></div>${isi("Password baru (opsional)","password","",'type="password" minlength="6"')}<button class="btn">Simpan perubahan</button></form></div>`;
 };
 </script>
+<style>.kisi{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin-top:16px}.ubin{border:1px solid var(--line);border-radius:12px;padding:14px}.ubin b{display:block;margin-bottom:8px}.deret{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.deret>.lebar{flex:1}</style>
+<script>
+// ===== Verifikasi Admin per pangkalan =====
+adminMenu.splice(1,0,["verifikasi","✓","Verifikasi"]);
+let PANGKALAN=null;
+const antre=b=>db.submissions.filter(x=>x.status==="menunggu"&&(!b||x.base===b));
+const hitungLama=count;count=p=>p==="verifikasi"?(me.role==="admin"?antre().length:0):hitungLama(p);
+const goLama=go;go=function(p){goLama(p);if(p==="verifikasi"&&me.role==="admin"){$("#pageTitle").textContent="Verifikasi";$("#content").innerHTML=verifikasi()}};
+function orangPangkalan(b){
+  const a=db.people.filter(p=>p.base===b).map(p=>({id:p.id,p,w:antre(b).find(x=>x.target===p.id)}));
+  antre(b).filter(x=>!x.target).forEach(w=>a.push({id:w.personId||w.id,w}));
+  return a.map(o=>({...o,d:{...o.p,...o.w}}));
+}
+function buka(i){PANGKALAN=i===null?null:db.users.filter(u=>u.role==="member")[i].name;go("verifikasi")}
+function verifikasi(){
+  const bases=db.users.filter(u=>u.role==="member").map(u=>u.name);
+  if(!PANGKALAN)return `<div class="card"><h3>Daftar Pangkalan</h3><div class="tablebox"><table><thead><tr><th>Pangkalan</th><th>Data</th><th>Berkas lengkap</th><th>Status</th><th>Aksi</th></tr></thead><tbody>${bases.map((b,i)=>{const a=orangPangkalan(b),n=antre(b).length;return `<tr><td>${safe(b)}</td><td>${a.length}</td><td>${a.filter(o=>lengkap(o.d)).length}</td><td>${n?n+" menunggu":a.length&&a.every(o=>o.p?.kunci)?"Disetujui & terkunci":a.length?"Belum dikunci":"—"}</td><td><button class="mini-link" onclick="buka(${i})">Periksa data</button></td></tr>`}).join("")||'<tr><td colspan="5">Belum ada pangkalan.</td></tr>'}</tbody></table></div></div>`;
+  const a=orangPangkalan(PANGKALAN);
+  return `<div class="deret"><button class="btn secondary" onclick="buka(null)">← Daftar pangkalan</button><h3 class="lebar">${safe(PANGKALAN)}</h3><button class="btn" onclick="setujuiSemua()">Setujui semua yang lengkap & kunci</button></div>${a.map(kartuOrang).join("")||'<div class="card">Belum ada data.</div>'}`;
+}
+function kartuOrang({id,p,w,d}){
+  const ok=lengkap(d),tombol=(t,f,c="")=>`<button class="btn ${c}" onclick="${f}('${id}')">${t}</button>`;
+  const aksi=p?.kunci&&!w?tombol("Buka kunci","kunciData","secondary"):(w||ok?tombol(ok?"Setujui & kunci":"Setujui data","setujui"):'<span class="muted">Berkas belum lengkap</span>')+tombol("Tolak + alasan","tolak","secondary");
+  return `<div class="card" style="margin-top:16px"><div class="deret">${foto({...d,id,w:null})}<div class="lebar"><h3>${safe(d.name)}</h3><span class="muted">${safe(d.role||"Peserta")} · ${safe(d.gender||"—")} · WA ${safe(d.phone||"—")}</span></div><span class="tag ${ok?"":"warn"}">${w?(w.type==="baru"?"Data baru":w.type==="hapus"?"Minta dikurangi":"Perubahan"):p?.kunci?"Terkunci":"Belum dikunci"} · ${REQUIRED_DOCS.filter((_,i)=>d.documents?.["d"+i]).length}/8</span></div>
+  <div class="kisi">${REQUIRED_DOCS.map((l,i)=>{const k="d"+i,m=d.documents?.[k];return `<div class="ubin hasil"><b>${l}</b>${m?`<div data-hasil="${id}" data-k="${k}" data-img="${m.type?.startsWith("image/")?1:""}" data-v="${safe(m.name+m.size)}">Memuat...</div>`:'<span class="muted">Belum ada</span>'}</div>`}).join("")}</div><div class="deret" style="margin-top:14px">${aksi}</div></div>`;
+}
+function setujui(id,diam){
+  const o=orangPangkalan(PANGKALAN).find(x=>x.id===id);if(!o)return;
+  if(o.w){const tipe=o.w.type;review(o.w.id,true);if(tipe==="hapus")return}
+  const p=db.people.find(x=>x.id===id);if(!p)return;
+  delete p.catatan;if(lengkap(p))p.kunci=true;persist();if(!diam){go("verifikasi");msg(p.kunci?"Disetujui dan dikunci":"Disetujui, belum dikunci")}
+}
+function setujuiSemua(){
+  const a=orangPangkalan(PANGKALAN).filter(o=>lengkap(o.d)&&!(o.p?.kunci&&!o.w)&&o.w?.type!=="hapus");
+  if(!a.length)return msg("Tidak ada data lengkap yang perlu disetujui.");
+  if(!confirm(`Setujui dan kunci ${a.length} data?`))return;
+  a.forEach(o=>setujui(o.id,true));go("verifikasi");msg("Data disetujui dan dikunci");
+}
+function tolak(id){
+  const o=orangPangkalan(PANGKALAN).find(x=>x.id===id),alasan=o&&prompt("Alasan ditolak:")?.trim();if(!alasan)return;
+  if(o.w){o.w.status="ditolak";o.w.catatan=alasan}
+  if(o.p)o.p.catatan=alasan;
+  persist();go("verifikasi");msg("Ditolak, alasan dikirim ke pangkalan");
+}
+// ===== Dashboard pangkalan: yang perlu dikerjakan =====
+let PILIH=null;
+const dashLama=dashboard;
+dashboard=function(){
+  if(me.role==="admin")return (antre().length?`<div class="card notif">✓ ${antre().length} data menunggu verifikasi. <button class="btn" onclick="go('verifikasi')">Buka Verifikasi</button></div>`:"")+dashLama();
+  const a=visiblePeople(),kurang=a.filter(p=>!lengkap(p)),baru=db.submissions.filter(x=>x.base===me.name&&x.status==="ditolak"&&!x.target),tolakan=a.filter(p=>p.catatan&&!antre(me.name).some(x=>x.target===p.id));
+  const stat=(n,t)=>`<div class="stat"><small>${t}</small><h2>${n}</h2></div>`,baris=(t,l,f)=>`<div class="deret" style="margin-top:12px"><span class="lebar">${t}</span><button class="btn secondary" onclick="${f}">${l}</button></div>`;
+  return `<div class="stats">${stat(a.length,"Peserta terdaftar")}${stat(a.length-kurang.length,"Berkas lengkap")}${stat(kurang.length,"Belum lengkap")}${stat(tolakan.length+baru.length,"Ditolak")}</div><div class="card" style="margin-top:16px"><h3>Yang perlu dikerjakan</h3>${tolakan.map(p=>baris(`Ditolak: ${safe(p.name)} — ${safe(p.catatan)}`,"Perbaiki",`bukaBerkas('${p.id}')`)).join("")}${baru.map(x=>baris(`Ditolak: ${safe(x.name)} — ${safe(x.catatan)}`,"Kirim ulang setelah diperbaiki",`kirimUlang('${x.id}')`)).join("")}${kurang.map(p=>baris(`Lengkapi berkas ${safe(p.name)}`,"Lengkapi",`bukaBerkas('${p.id}')`)).join("")}${kurang.length+tolakan.length+baru.length?"":'<p class="muted">Tidak ada. Semua sudah lengkap.</p>'}</div>`;
+};
+function kirimUlang(id){const w=db.submissions.find(x=>x.id===id);if(!w)return;w.status="menunggu";persist();go("dashboard");msg("Dikirim ulang ke Admin")}
+function bukaBerkas(id){PILIH=id;go("berkas")}
+// ===== Kelengkapan Berkas pangkalan =====
+const berkasLama=documents;
+documents=function(){
+  if(me.role==="admin")return berkasLama();
+  const a=ordered(visiblePeople()),p=a.find(x=>x.id===PILIH)||a[0];
+  if(!p)return '<div class="card">Belum ada peserta. Daftarkan dulu di menu Registrasi.</div>';
+  const n=x=>REQUIRED_DOCS.filter((_,i)=>(antre(me.name).find(w=>w.target===x.id)||x).documents?.["d"+i]).length;
+  return `<div class="card"><div class="deret">${a.map(x=>`<button class="btn ${x.id===p.id?"":"secondary"}" onclick="showDocs('${x.id}')">${safe(x.name)} · ${n(x)}/8</button>`).join("")}</div></div><div class="card" style="margin-top:16px"><div class="deret">${foto(p)}<h3 class="lebar">${safe(p.name)} · ${n(p)} dari 8 berkas ${p.kunci?"· 🔒 Terkunci":""}</h3></div>${p.catatan?`<p class="tag warn">Catatan Admin: ${safe(p.catatan)}</p>`:""}<div class="kisi">${REQUIRED_DOCS.map((l,i)=>`<div class="ubin"><b>${i+1}. ${l}</b>${isiBerkas(p.id,i)}</div>`).join("")}</div></div>`;
+};
+const lihatLama=showDocs;
+showDocs=function(id){if(me.role==="admin")return lihatLama(id);PILIH=id;$("#content").innerHTML=documents()};
+// ===== Lokasi: ubah berbagai bentuk masukan menjadi peta yang bisa tampil =====
+function petaSematan(teks){
+  let t=(teks||"").trim();t=t.match(/src=["']([^"']+)["']/)?.[1]||t;
+  if(/\/maps\/embed|output=embed/.test(t))return t;
+  let q=t;
+  if(/^https?:/i.test(t)){
+    let u;try{u=new URL(t)}catch(e){return ""}
+    const xy=t.match(/!3d(-?[\d.]+)!4d(-?[\d.]+)/)||t.match(/@(-?[\d.]+),(-?[\d.]+)/),nama=t.match(/\/(?:place|search)\/([^\/@?]+)/)?.[1];
+    q=xy?xy[1]+","+xy[2]:u.searchParams.get("q")||u.searchParams.get("query")||(nama?decodeURIComponent(nama.replace(/\+/g," ")):"");
+  }
+  return q?"https://www.google.com/maps?q="+encodeURIComponent(q)+"&output=embed":"";
+}
+const infoLama=information;
+information=function(){
+  const el=document.createElement("template");el.innerHTML=infoLama();
+  const f=el.content.querySelector('iframe[title="Peta lokasi kegiatan"]');if(!f)return el.innerHTML;
+  const asal=(db.info.map||"").trim(),src=petaSematan(asal),kotak=f.parentElement,inp=el.content.querySelector("#mapInput");
+  if(src)f.setAttribute("src",src);else kotak.innerHTML='<p class="muted" style="padding:20px">Peta belum bisa ditampilkan. Isi nama tempat, koordinat, atau tautan lengkap Google Maps.</p>';
+  if(/^https?:/i.test(asal)&&!/embed/.test(asal))kotak.insertAdjacentHTML("afterend",`<p><a class="mini-link" target="_blank" rel="noopener" href="${safe(asal)}">Buka di Google Maps ↗</a></p>`);
+  if(inp){inp.setAttribute("value",asal);inp.setAttribute("placeholder","Nama tempat, koordinat (-5.14, 119.43), atau tautan Google Maps");inp.parentElement.querySelector("label").textContent="Lokasi kegiatan";const b=inp.parentElement.nextElementSibling;b.setAttribute("onclick","simpanPeta()")}
+  return el.innerHTML;
+};
+function simpanPeta(){db.info.map=$("#mapInput").value.trim();persist();go("informasi");msg(petaSematan(db.info.map)?"Lokasi disimpan":"Tautan pendek tidak bisa jadi peta. Isi nama tempat atau koordinat.")}
+</script>
 </body></html>
