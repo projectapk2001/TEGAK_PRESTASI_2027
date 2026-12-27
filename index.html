@@ -56,13 +56,13 @@ function persist(){localStorage.setItem("nagara2027_data",JSON.stringify(db))}
 function msg(t){let el=$("#toast");el.textContent=t;el.classList.remove("hide");setTimeout(()=>el.classList.add("hide"),2600)}
 function safe(t){return String(t??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 const adminMenu=[["dashboard","⌂","Dashboard"],["peserta","♙","Data Peserta"],["registrasi","＋","Registrasi"],["berkas","▤","Kelengkapan Berkas"],["laporan","▥","Laporan"],["rekap","🏆","Rekap Kegiatan"],["informasi","ⓘ","Informasi"],["pengaturan","⚙","Pengaturan"],["sampah","♲","Sampah"]];
-const memberMenu=[["dashboard","⌂","Dashboard"],["registrasi","＋","Registrasi"],["peserta","♙","Data Peserta"],["informasi","ⓘ","Informasi"],["rekap","🏆","Rekap Kegiatan"],["berkas","▤","Kelengkapan Berkas"],["pengaturan","⚙","Pengaturan"]];
+const memberMenu=[["dashboard","⌂","Dashboard"],["registrasi","＋","Registrasi"],["berkas","▤","Kelengkapan Berkas"],["peserta","♙","Data Peserta"],["informasi","ⓘ","Informasi"],["rekap","🏆","Rekap Kegiatan"],["pengaturan","⚙","Pengaturan"]];
 function signIn(user){me=user;$("#login").classList.add("hide");$("#application").classList.remove("hide");$("#sideName").textContent=user.name;$("#sideRole").textContent=user.role==="admin"?"Administrator":"Akun Pangkalan";$("#roleTag").textContent=user.role==="admin"?"ADMINISTRATOR":"AKUN PANGKALAN";go("dashboard")}
 function count(p){if(me.role!=="admin")return 0;return p==="registrasi"?db.submissions.filter(x=>x.status==="menunggu").length:p==="pengaturan"?db.requests.length:0}
 function nav(){let list=me.role==="admin"?adminMenu:memberMenu,b=x=>count(x[0])?`<em class="badge">${count(x[0])}</em>`:"";$("#sideNav").innerHTML=list.map(x=>`<button class="${active===x[0]?"active":""}" data-go="${x[0]}"><i>${x[1]}</i>${x[2]}${b(x)}</button>`).join("");$("#mobileNav").innerHTML=list.map(x=>`<button class="${active===x[0]?"active":""}" data-go="${x[0]}"><span>${x[1]}</span>${x[2]}${b(x)}</button>`).join("");document.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>go(b.dataset.go))}
 function go(p){active=p;nav();let titles={dashboard:"Dashboard",peserta:"Data Peserta",registrasi:"Registrasi Peserta",berkas:"Kelengkapan Berkas",laporan:"Laporan",rekap:"Rekap Kegiatan",informasi:"Informasi Kegiatan",pengaturan:"Pengaturan",sampah:"Sampah"};$("#pageTitle").textContent=titles[p];$("#pageSub").textContent=me.role==="admin"?"Kelola kebutuhan kegiatan Tegak Prestasi Nasional 2027.":"Pusat informasi dan data pangkalan Anda.";let render={dashboard:dashboard,peserta:participants,registrasi:registration,berkas:documents,laporan:reports,rekap:competitionPage,informasi:information,pengaturan:settings,sampah:trash};$("#content").innerHTML=(render[p]||dashboard)()}
 function stat(t,n,d,ic){return `<div class="stat"><i>${ic}</i><small>${t}</small><strong>${n}</strong><span>${d}</span></div>`}
-function dashboard(){let n=me.role==="admin"?count("registrasi"):0,r=me.role==="admin"?db.requests.length:0;let rows=visiblePeople(),bases=db.users.filter(x=>x.role==="member").length,complete=rows.filter(x=>x.docs).length;return (n?`<div class="card notif">🔔 ${n} data peserta menunggu. <button class="btn" onclick="go('registrasi')">Tinjau data peserta</button></div>`:"")+(r?`<div class="card notif">🔔 ${r} akun menunggu persetujuan. <button class="btn" onclick="go('pengaturan')">Tinjau akun</button></div>`:"")+`<div class="welcome"><small>SELAMAT DATANG DI PORTAL RESMI</small><h2>Tegak Prestasi Nasional 2027</h2><p>Portal registrasi, pendataan peserta, kelengkapan berkas, dan informasi kegiatan dalam satu tempat.</p></div><div class="stats">${stat("Total Peserta",rows.length,"Data peserta terdaftar","♙")}${stat("Akun Pangkalan",me.role==="admin"?bases:1,"Pangkalan terdaftar","⌂")}${stat("Berkas Lengkap",complete,"Peserta dengan status lengkap","▤")}${stat("Pengajuan Akun",me.role==="admin"?db.requests.length:"—","Menunggu pemeriksaan Admin","＋")}</div><div class="twocol"><div class="card"><h3>Ringkasan Kegiatan</h3><p class="muted">Semua informasi kegiatan dan pendataan peserta dapat diakses melalui menu navigasi.</p><div class="empty">Belum ada pengumuman terbaru.</div></div><div class="card"><h3>Akses Cepat</h3><div class="quick"><button class="btn" onclick="go('peserta')">Data Peserta</button><button class="btn secondary" onclick="go('berkas')">Periksa Berkas</button><button class="btn secondary" onclick="go('informasi')">Informasi</button></div><p class="muted">Gunakan akun sesuai hak akses masing-masing.</p></div></div>`}
+function dashboard(){let n=me.role==="admin"?count("registrasi"):0,r=me.role==="admin"?db.requests.length:0;let rows=visiblePeople(),bases=db.users.filter(x=>x.role==="member").length,complete=rows.filter(lengkap).length;return (n?`<div class="card notif">🔔 ${n} data peserta menunggu. <button class="btn" onclick="go('registrasi')">Tinjau data peserta</button></div>`:"")+(r?`<div class="card notif">🔔 ${r} akun menunggu persetujuan. <button class="btn" onclick="go('pengaturan')">Tinjau akun</button></div>`:"")+`<div class="welcome"><small>SELAMAT DATANG DI PORTAL RESMI</small><h2>Tegak Prestasi Nasional 2027</h2><p>Portal registrasi, pendataan peserta, kelengkapan berkas, dan informasi kegiatan dalam satu tempat.</p></div><div class="stats">${stat("Total Peserta",rows.length,"Data peserta terdaftar","♙")}${stat("Akun Pangkalan",me.role==="admin"?bases:1,"Pangkalan terdaftar","⌂")}${stat("Berkas Lengkap",complete,"Peserta dengan status lengkap","▤")}${stat("Pengajuan Akun",me.role==="admin"?db.requests.length:"—","Menunggu pemeriksaan Admin","＋")}</div><div class="twocol"><div class="card"><h3>Ringkasan Kegiatan</h3><p class="muted">Semua informasi kegiatan dan pendataan peserta dapat diakses melalui menu navigasi.</p><div class="empty">Belum ada pengumuman terbaru.</div></div><div class="card"><h3>Akses Cepat</h3><div class="quick"><button class="btn" onclick="go('peserta')">Data Peserta</button><button class="btn secondary" onclick="go('berkas')">Periksa Berkas</button><button class="btn secondary" onclick="go('informasi')">Informasi</button></div><p class="muted">Gunakan akun sesuai hak akses masing-masing.</p></div></div>`}
 function goReg(){go("registrasi")}
 function visiblePeople(){return db.people.filter(p=>me.role==="admin"||p.base===me.name)}
 function participants(){let list=visiblePeople();return `<div class="pagehead"><div><h2>Data Peserta</h2><p>Daftar seluruh peserta kegiatan.</p></div>${me.role==="admin"?'<button class="btn" onclick="goReg()">＋ Tambah Peserta</button>':""}</div><div class="toolbar"><input id="searchPeople" placeholder="Cari nama peserta atau pangkalan..."></div><div class="tablebox"><table><thead><tr><th>No</th><th>Nama</th><th>Kategori</th><th>Jenis Kelamin</th><th>WhatsApp</th><th>Berkas</th><th>Aksi</th></tr></thead><tbody id="peopleRows">${peopleRows(list)}</tbody></table></div>`}
@@ -72,7 +72,7 @@ const mark=t=>`<em class="badge">${{baru:"BARU",ubah:"DIUBAH",hapus:"DIKURANGI"}
 const reviewButtons=id=>`<button class="mini-link" onclick="review('${id}',true)">Konfirmasi</button><button class="mini-link" onclick="review('${id}',false)">Tolak</button>`;
 function peopleRows(list){let admin=me.role==="admin",q=($("#searchPeople")?.value||"").toLowerCase(),wait=db.submissions.filter(x=>x.status==="menunggu"&&(admin||x.base===me.name)&&(x.name+" "+x.base).toLowerCase().includes(q)),
 rows=list.map(p=>({...p,w:wait.find(x=>x.target===p.id)})).concat(wait.filter(x=>!x.target).map(x=>({...x,w:x})));
-return grouped(rows,7,(p,n)=>{let w=p.w,act=w?(admin?reviewButtons(w.id):"Menunggu Admin "):"";if(!w||w.target)act+=` <button class="mini-link" onclick="editPerson('${p.id}')">Edit</button><button class="mini-link" onclick="${admin?"movePerson":"askRemove"}('${p.id}')">${admin?"Hapus":"Kurangi"}</button>`;return `<tr><td>${n}</td><td>${safe(p.name)} ${w?mark(w.type):""}</td><td>${safe(p.role||"Peserta")}</td><td>${safe(p.gender||"—")}</td><td>${safe(p.phone||"—")}</td><td>${w&&!w.target?"—":`<button class="mini-link" onclick="toggleDoc('${p.id}')">${p.docs?"Lengkap":"Belum lengkap"}</button>`}</td><td>${act}</td></tr>`})||'<tr><td colspan="7">Belum ada data peserta.</td></tr>'}
+return grouped(rows,7,(p,n)=>{let w=p.w,act=w?(admin?reviewButtons(w.id):"Menunggu Admin "):"";if(!w||w.target)act+=` ${tombolBaris(p.id)}`;return `<tr><td>${n}</td><td><div class="nama">${foto(p)}<span>${safe(p.name)} ${w?mark(w.type):""}</span></div></td><td>${safe(p.role||"Peserta")}</td><td>${safe(p.gender||"—")}</td><td>${safe(p.phone||"—")}</td><td>${w&&!w.target?"—":`<span class="tag ${lengkap(p)?"":"warn"}">${lengkap(p)?"Lengkap":"Belum lengkap"}</span>`}</td><td>${act}</td></tr>`})||'<tr><td colspan="7">Belum ada data peserta.</td></tr>'}
 let editId=null;
 function editPerson(id){editId=id;go("registrasi")}
 function propose(type,target,data){db.submissions=db.submissions.filter(x=>!(target&&x.target===target));db.submissions.push({...data,id:uid(),type,target,status:"menunggu"});persist()}
@@ -106,8 +106,8 @@ async function clearRegDoc(key,dk,personId){delete regDraftFiles[key+"::"+dk];if
 function review(id,ok){let w=db.submissions.find(x=>x.id===id);if(!w)return;if(!ok){db.submissions=db.submissions.filter(x=>x.id!==id);persist();go(active);msg("Pengajuan ditolak");return}let{id:_,status,type,target,personId,...d}=w,p=db.people.find(x=>x.id===target);if(type==="hapus"){if(p){db.people=db.people.filter(x=>x!==p);db.trash.push({type:"Data Peserta",data:p})}}else if(p)Object.assign(p,d);else db.people.push({...d,id:personId||uid(),docs:Object.keys(d.documents||{}).length===8});db.submissions=db.submissions.filter(x=>x!==w);persist();go(active);msg("Data peserta dikonfirmasi")}
 
 function rejectRequest(i){if(confirm("Tolak pengajuan akun ini?")){db.requests.splice(i,1);persist();go("pengaturan")}}
-function documents(){let list=visiblePeople();return `<div class="card"><h3>Daftar Kelengkapan Berkas</h3><p class="muted">Status dapat diubah. Jenis dan unggahan dokumen akan disambungkan pada tahap backend.</p><div class="tablebox"><table><thead><tr><th>Nama Peserta</th><th>Pangkalan</th><th>Status</th><th>Aksi</th></tr></thead><tbody>${list.map(p=>`<tr><td>${safe(p.name)}</td><td>${safe(p.base)}</td><td><span class="tag ${p.docs?"":"warn"}">${p.docs?"Lengkap":"Belum lengkap"}</span></td><td><button class="mini-link" onclick="toggleDoc('${p.id}')">Ubah status</button></td></tr>`).join("")||'<tr><td colspan="4">Belum ada peserta.</td></tr>'}</tbody></table></div></div>`}
-function reports(){let bases=me.role==="admin"?db.users.filter(u=>u.role==="member").map(u=>u.name):[me.name];return `<div class="card"><h3>Laporan Data Peserta</h3><p class="muted">Rekap jumlah peserta dan kelengkapan berkas per pangkalan.</p><div class="tablebox"><table><thead><tr><th>No</th><th>Nama Pangkalan</th><th>Jumlah Peserta</th><th>Lengkap</th><th>Belum Lengkap</th></tr></thead><tbody>${bases.map((b,i)=>{let a=db.people.filter(x=>x.base===b);return `<tr><td>${i+1}</td><td>${safe(b)}</td><td>${a.length}</td><td>${a.filter(x=>x.docs).length}</td><td>${a.filter(x=>!x.docs).length}</td></tr>`}).join("")||'<tr><td colspan="5">Belum ada data.</td></tr>'}</tbody></table></div><div class="actions"><button class="btn secondary" onclick="window.print()">Cetak / Simpan PDF</button></div></div>`+printTable()}
+function documents(){let list=visiblePeople();return `<div class="card"><h3>Daftar Kelengkapan Berkas</h3><p class="muted">Status dapat diubah. Jenis dan unggahan dokumen akan disambungkan pada tahap backend.</p><div class="tablebox"><table><thead><tr><th>Nama Peserta</th><th>Pangkalan</th><th>Status</th><th>Aksi</th></tr></thead><tbody>${list.map(p=>`<tr><td>${safe(p.name)}</td><td>${safe(p.base)}</td><td><span class="tag ${lengkap(p)?"":"warn"}">${lengkap(p)?"Lengkap":"Belum lengkap"}</span></td><td><button class="mini-link" onclick="toggleDoc('${p.id}')">Ubah status</button></td></tr>`).join("")||'<tr><td colspan="4">Belum ada peserta.</td></tr>'}</tbody></table></div></div>`}
+function reports(){let bases=me.role==="admin"?db.users.filter(u=>u.role==="member").map(u=>u.name):[me.name];return `<div class="card"><h3>Laporan Data Peserta</h3><p class="muted">Rekap jumlah peserta dan kelengkapan berkas per pangkalan.</p><div class="tablebox"><table><thead><tr><th>No</th><th>Nama Pangkalan</th><th>Jumlah Peserta</th><th>Lengkap</th><th>Belum Lengkap</th></tr></thead><tbody>${bases.map((b,i)=>{let a=db.people.filter(x=>x.base===b);return `<tr><td>${i+1}</td><td>${safe(b)}</td><td>${a.length}</td><td>${a.filter(lengkap).length}</td><td>${a.filter(x=>!lengkap(x)).length}</td></tr>`}).join("")||'<tr><td colspan="5">Belum ada data.</td></tr>'}</tbody></table></div><div class="actions"><button class="btn secondary" onclick="window.print()">Cetak / Simpan PDF</button></div></div>`+printTable()}
 function baseNames(){return [...new Set(db.users.filter(u=>u.role==="member").map(u=>u.name))].sort((a,b)=>a.localeCompare(b))}
 function scoreRows(comp){return baseNames().map((base,i)=>`<tr><td>${i+1}</td><td>${safe(base)}</td><td><input aria-label="Nilai ${safe(base)}" class="score-input" type="number" min="0" step="any" value="${Number(comp.scores?.[base]||0)}" data-score="${safe(comp.id)}" data-base="${safe(base)}" ${me.role!=="admin"?"disabled":""}></td></tr>`).join("")||'<tr><td colspan="3">Belum ada akun pangkalan.</td></tr>'}
 function scoreList(scores){return baseNames().map(base=>({base,points:Number(scores?.[base]||0)})).sort((a,b)=>b.points-a.points||a.base.localeCompare(b.base))}
@@ -139,7 +139,7 @@ $("#toggleRequest").onclick=()=>show("requestView");
 $("#loginHelp").onclick=()=>msg("Silakan hubungi Admin kegiatan untuk bantuan akun.");
 $("#requestForm").addEventListener("submit",e=>{e.preventDefault();let f=Object.fromEntries(new FormData(e.target));if([...db.users,...db.requests].some(u=>u.username===f.username.trim())){msg("Username sudah dipakai");return}f.username=f.username.trim();db.requests.push(f);persist();e.target.reset();done()});
 $("#content").addEventListener("submit",async e=>{e.preventDefault();let f=Object.fromEntries(new FormData(e.target));
-if(e.target.id==="groupRegistrationForm"){let chosenBase=me.role==="admin"?(regSelectedBase||document.querySelector("#regBaseSelect")?.value||""):me.name;if(!chosenBase){msg("Pilih pangkalan terlebih dahulu");return}let inputs=[...e.target.querySelectorAll("[data-reg=name]")],saved=0,missing=[];let jobs=inputs.map(async(el)=>{let name=el.value.trim();if(!name)return;let key=el.dataset.key,row=e.target.querySelector(`[data-reg=phone][data-key="${key}"]`),existing=db.people.find(p=>p.id===key),pending=db.submissions.find(x=>x.personId===key),personId=existing?.id||pending?.personId||uid(),role=el.dataset.role,gender=el.dataset.gender,documents={...(existing?.documents||pending?.documents||{})};for(let i=0;i<8;i++){let dk="d"+i,file=regDraftFiles[key+"::"+dk];if(file){await saveDocBlob(personId+"::"+dk,file);documents[dk]={name:file.name,type:file.type,size:file.size}}if(regRemovedDocs[key+"::"+dk]){delete documents[dk];await removeDocBlob(personId+"::"+dk)}}let d={name,role,base:chosenBase,gender,phone:row?.value.trim()||"",documents,docs:Object.keys(documents).length===8};if(me.role==="admin"){if(existing)Object.assign(existing,d);else db.people.push({id:personId,...d})}else{db.submissions=db.submissions.filter(x=>x.personId!==personId);db.submissions.push({id:pending?.id||uid(),personId,target:existing?.id||pending?.target||null,type:existing||pending?.target?"ubah":"baru",status:"menunggu",...d})}saved++});await Promise.all(jobs);if(!saved){msg("Isi minimal satu nama peserta atau Bindap");return}persist();regDraftFiles={};regRemovedDocs={};go("registrasi");msg(me.role==="admin"?`${saved} data tersimpan`:`${saved} data dikirim ke Admin untuk ditinjau`)}
+if(e.target.id==="groupRegistrationForm"){let chosenBase=me.role==="admin"?(regSelectedBase||document.querySelector("#regBaseSelect")?.value||""):me.name;if(!chosenBase){msg("Pilih pangkalan terlebih dahulu");return}let inputs=[...e.target.querySelectorAll("[data-reg=name]")],saved=0,missing=[];let jobs=inputs.map(async(el)=>{let name=el.value.trim();if(!name)return;let key=el.dataset.key;if(me.role!=="admin"&&dikunci(key))return;let row=e.target.querySelector(`[data-reg=phone][data-key="${key}"]`),existing=db.people.find(p=>p.id===key),pending=db.submissions.find(x=>x.personId===key),personId=existing?.id||pending?.personId||uid(),role=el.dataset.role,gender=el.dataset.gender,documents={...(pending?.documents||existing?.documents||{})};for(let i=0;i<8;i++){let dk="d"+i,file=regDraftFiles[key+"::"+dk];if(file){await saveDocBlob(personId+"::"+dk,file);documents[dk]={name:file.name,type:file.type,size:file.size}}if(regRemovedDocs[key+"::"+dk]){delete documents[dk];await removeDocBlob(personId+"::"+dk)}}let d={name,role,base:chosenBase,gender,phone:row?.value.trim()||"",documents,docs:Object.keys(documents).length===8};if(me.role==="admin"){if(existing)Object.assign(existing,d);else db.people.push({id:personId,...d})}else{db.submissions=db.submissions.filter(x=>x.personId!==personId);db.submissions.push({id:pending?.id||uid(),personId,target:existing?.id||pending?.target||null,type:existing||pending?.target?"ubah":"baru",status:"menunggu",...d})}saved++});await Promise.all(jobs);if(!saved){msg("Isi minimal satu nama peserta atau Bindap");return}persist();regDraftFiles={};regRemovedDocs={};go("registrasi");msg(me.role==="admin"?`${saved} data tersimpan`:`${saved} data dikirim ke Admin untuk ditinjau`)}
 if(e.target.id==="bulkPeopleForm"){let names=[...new Set(f.names.split(/\\r?\\n/).map(x=>x.trim()).filter(Boolean))],base=me.role==="admin"?(f.base||"") :me.name;if(!names.length){msg("Masukkan minimal satu nama");return}names.forEach(name=>{let d={name,role:f.role,base,gender:"",phone:"",email:"",note:""};if(me.role==="admin")db.people.push({id:uid(),...d,docs:false});else db.submissions.push({...d,id:uid(),type:"baru",status:"menunggu"})});persist();go("registrasi");msg(`${names.length} nama ${me.role==="admin"?"berhasil ditambahkan":"dikirim untuk ditinjau Admin"}`)}
 if(e.target.id==="competitionForm"){let name=f.name.trim();if(name&&!db.competitions.some(c=>c.name.toLowerCase()===name.toLowerCase()))db.competitions.push({id:uid(),name,scores:{}});persist();go("rekap");msg("Lomba ditambahkan")}
 if(e.target.id==="personForm"){let{target,...d}=f;if(me.role==="admin"){let p=db.people.find(x=>x.id===target);if(p)Object.assign(p,d);else db.people.push({id:uid(),...d,docs:false});persist();go("peserta");msg("Data disimpan")}else{propose(target?"ubah":"baru",target||undefined,{...d,base:me.name});go("peserta");msg("Terkirim, menunggu konfirmasi Admin")}}
@@ -246,7 +246,7 @@ async function openSavedDoc(pid,dk){
   box.scrollIntoView({behavior:"smooth",block:"nearest"})}catch(e){box.remove();fail(e)}}
 function toggleRegDocs(key){const t=document.getElementById("docs-"+key),open=!t.classList.contains("open");closeViewer();document.querySelectorAll(".doc-panel.open").forEach(e=>e.classList.remove("open"));t.classList.toggle("open",open)}
 function showDocs(id){const row=document.getElementById("list-"+id),open=row.hidden;closeViewer();document.querySelectorAll("[id^=list-]").forEach(e=>e.hidden=true);row.hidden=!open}
-function documents(){return `<div class="card"><h3>Daftar Kelengkapan Berkas</h3><div class="tablebox"><table><thead><tr><th>Nama</th><th>Kategori</th><th>Pangkalan</th><th>Status</th><th>Aksi</th></tr></thead><tbody>${ordered(visiblePeople()).map(p=>`<tr><td>${safe(p.name)}</td><td>${safe(p.role||"Peserta")}</td><td>${safe(p.base)}</td><td><span class="tag ${p.docs?"":"warn"}">${p.docs?"Lengkap":"Belum lengkap"}</span></td><td><button class="mini-link" onclick="showDocs('${p.id}')">Lihat berkas (${Object.keys(p.documents||{}).length}/8)</button>${me.role==="admin"?` <button class="mini-link" onclick="toggleDoc('${p.id}')">Ubah status</button>`:""}</td></tr><tr id="list-${p.id}" hidden><td colspan="5">${REQUIRED_DOCS.map((l,i)=>`<div id="preview-${p.id}-d${i}">${l}: ${p.documents?.["d"+i]?`<button class="mini-link" onclick="openSavedDoc('${p.id}','d${i}')">Lihat</button>`:'<span class="muted">belum ada</span>'}</div>`).join("")}</td></tr>`).join("")||'<tr><td colspan="5">Belum ada peserta.</td></tr>'}</tbody></table></div></div>`}
+function documents(){return `<div class="card"><h3>Daftar Kelengkapan Berkas</h3><div class="tablebox"><table><thead><tr><th>Nama</th><th>Kategori</th>${me.role==="admin"?"<th>Pangkalan</th>":""}<th>Status</th><th>Aksi</th></tr></thead><tbody>${ordered(visiblePeople()).map(p=>`<tr><td><div class="nama">${foto({...p,w:db.submissions.find(x=>x.target===p.id&&x.status==="menunggu")})}<span>${safe(p.name)}</span></div></td><td>${safe(p.role||"Peserta")}</td>${me.role==="admin"?`<td>${safe(p.base)}</td>`:""}<td><span class="tag ${lengkap(p)?"":"warn"}">${lengkap(p)?"Lengkap":"Belum lengkap"}</span></td><td><button class="mini-link" onclick="showDocs('${p.id}')">Lihat berkas (${Object.keys(p.documents||{}).length}/8)</button></td></tr><tr id="list-${p.id}" hidden><td colspan="${me.role==='admin'?5:4}">${REQUIRED_DOCS.map((l,i)=>`<div id="preview-${p.id}-d${i}">${l}: ${isiBerkas(p.id,i)}</div>`).join("")}</td></tr>`).join("")||`<tr><td colspan="${me.role==='admin'?5:4}">Belum ada peserta.</td></tr>`}</tbody></table></div></div>`}
 
 // Bindap tampil sebagai bagian tersendiri
 function grouped(list,cols,row){let base=null,kind=null,n=0;return ordered(list).map(p=>{let h="";const k=/^Bind/.test(p.role||"")?"Bindap":"Peserta";if(p.base!==base){base=p.base;kind=null;h+=`<tr class="group"><td colspan="${cols}">Pangkalan: ${safe(base)}</td></tr>`}if(k!==kind){kind=k;n=0;h+=`<tr class="sub"><td colspan="${cols}">Data ${k}</td></tr>`}return h+row(p,++n)}).join("")}
@@ -261,5 +261,176 @@ new MutationObserver(decorate).observe($("#content"),{childList:true,subtree:tru
 const baseSettings=settings;
 settings=function(){const h=baseSettings();if(me.role==="admin")return h;const l=LOGOS.get(me.name);return `<div class="card" style="margin-bottom:16px"><h3>Logo Pangkalan</h3>${l?`<img src="${safe(l)}" alt="Logo" style="width:120px;height:120px;object-fit:contain">`:'<p class="muted">Belum ada logo.</p>'}<div class="field"><label>Pilih gambar logo</label><input type="file" accept="image/*" id="logoInput"></div></div>`+h};
 $("#content").addEventListener("change",async e=>{if(e.target.id!=="logoInput"||!e.target.files[0])return;try{const b=await createImageBitmap(e.target.files[0]),c=document.createElement("canvas"),s=Math.min(1,160/Math.max(b.width,b.height));c.width=Math.round(b.width*s);c.height=Math.round(b.height*s);c.getContext("2d").drawImage(b,0,0,c.width,c.height);must(await sb.rpc("simpan_logo",{p:c.toDataURL("image/png")}));await load();go("pengaturan");msg("Logo disimpan")}catch(err){fail(err)}});
+</script>
+<style>.nama{display:flex;align-items:center;gap:10px}.foto{flex:none;width:36px;height:48px;border-radius:8px;border:1px solid var(--line);overflow:hidden;display:grid;place-items:center;color:var(--gold2)}.foto:empty::before{content:attr(data-i)}.foto img{width:100%;height:100%;object-fit:cover}</style>
+<script>
+const lengkap=p=>REQUIRED_DOCS.every((_,i)=>p.documents?.["d"+i]);
+// pas foto = dokumen ke-4 (d3)
+const FOTO=new Map();
+function foto(p){
+  const x=p.documents?.d3?p:p.w, m=x?.documents?.d3, pid=p.w&&!p.w.target?p.w.personId:p.id;
+  const i=safe((p.name||"?").charAt(0).toUpperCase());
+  return `<span class="foto" data-i="${i}" ${m?.type?.startsWith("image/")&&pid?`data-foto="${pid}" data-v="${safe(m.name+m.size)}"`:""}></span>`;
+}
+async function muatFoto(){
+  for(const el of document.querySelectorAll("#content [data-foto]:not([data-muat])")){
+    el.dataset.muat=1;
+    const k=el.dataset.foto+el.dataset.v;
+    if(!FOTO.has(k))FOTO.set(k,sb.storage.from("berkas").createSignedUrl(path(el.dataset.foto+"::d3"),3600).then(r=>{if(r.error)throw r.error;setTimeout(()=>FOTO.delete(k),3500000);return r.data.signedUrl}));
+    FOTO.get(k).then(u=>{const g=new Image();g.alt="Pas foto";g.onload=()=>el.replaceChildren(g);g.src=u}).catch(()=>FOTO.delete(k));
+  }
+}
+new MutationObserver(muatFoto).observe($("#content"),{childList:true,subtree:true});
+// Edit: hanya data satu orang
+function editPerson(id){
+  const p=db.people.find(x=>x.id===id);if(!p)return;
+  if(me.role!=="admin"&&p.kunci)return msg("Data terkunci. Hubungi Admin.");
+  const d={...p,...db.submissions.find(x=>x.target===id&&x.type==="ubah")};
+  const opsi=(list,v)=>[...new Set([...list,v||""])].map(o=>`<option value="${safe(o)}" ${o===(v||"")?"selected":""}>${safe(o||"—")}</option>`).join("");
+  const isi=(l,n)=>`<div class="field"><label>${l}</label><input name="${n}" value="${safe(d[n]||"")}" ${n==="name"?"required":""}></div>`;
+  $("#content").innerHTML=`<div class="card"><h3>Edit Data: ${safe(p.name)}</h3><form id="editOneForm" data-id="${id}">
+  ${isi("Nama Lengkap","name")}
+  <div class="field"><label>Kategori</label><select name="role">${opsi(["Bindap","Peserta"],d.role||"Peserta")}</select></div>
+  <div class="field"><label>Jenis Kelamin</label><select name="gender">${opsi(["Laki-laki","Perempuan"],d.gender)}</select></div>
+  ${isi("No. WhatsApp","phone")}
+  <h3>Berkas</h3><div class="doc-grid">${REQUIRED_DOCS.map((l,i)=>{const k="d"+i;return `<div class="doc-item"><label>${i+1}. ${l}</label><div class="doc-preview" id="preview-${id}-${k}">${isiBerkas(id,i)}</div></div>`}).join("")}</div>
+  <div class="reg-actions"><button class="btn" type="submit">Simpan</button><button class="btn secondary" type="button" onclick="go('peserta')">Batal</button></div></form></div>`;
+  scrollTo(0,0);
+}
+document.addEventListener("submit",async e=>{
+  const form=e.target;if(form.id!=="editOneForm")return;e.preventDefault();
+  const id=form.dataset.id,p=db.people.find(x=>x.id===id),b=form.querySelector("[type=submit]");if(!p||b.disabled)return;
+  const files=[...form.querySelectorAll("[data-edit-doc]")].filter(i=>i.files[0]);
+  if(files.some(i=>i.files[0].size>5*1024*1024))return msg("Ukuran berkas maksimal 5 MB");
+  b.disabled=true;b.textContent="Memproses...";
+  try{
+    const d={...p,...db.submissions.find(x=>x.target===id&&x.type==="ubah")},documents={...d.documents};
+    for(const i of files){const f=i.files[0],k=i.dataset.editDoc;await saveDocBlob(id+"::"+k,f);documents[k]={name:f.name,type:f.type,size:f.size}}
+    const {id:_,type,status,target,docs,...data}={...d,...Object.fromEntries(new FormData(form)),documents};
+    data.docs=lengkap(data);
+    if(me.role==="admin"){Object.assign(p,data);persist()}else propose("ubah",id,{...data,personId:id,base:p.base});
+    go("peserta");msg(me.role==="admin"?"Data disimpan":"Terkirim, menunggu konfirmasi Admin");
+  }catch(err){b.disabled=false;b.textContent="Simpan"}
+});
+</script>
+<style>.hasil a{display:block;margin:6px 0}.hasil img,.hasil iframe{display:block;width:100%;max-width:260px;height:180px;object-fit:contain;border:1px solid var(--line);border-radius:10px}.hasil iframe{background:#fff}.hasil details summary{cursor:pointer;color:var(--gold2);margin:4px 0}[id^=preview-]{margin-bottom:12px}</style>
+<script>
+// berkas tampil langsung, dengan pilihan ganti / hapus
+const menunggu=id=>db.submissions.find(x=>x.target===id&&x.status==="menunggu");
+const URLB=new Map();
+function isiBerkas(id,i){
+  const p=db.people.find(x=>x.id===id),w=menunggu(id),k="d"+i,m=(w?.documents||p?.documents)?.[k];
+  const pilih=t=>`<label class="mini-link" style="cursor:pointer">${t}<input type="file" hidden accept="${i===3?"image/*":"image/*,.pdf,application/pdf"}" data-lengkapi="${id}" data-dk="${k}"></label>`;
+  const info=w?' <span class="muted">(menunggu konfirmasi Admin)</span>':"";
+  if(terkunci(id)&&!m)return '<span class="muted">belum ada · 🔒 terkunci</span>';
+  if(!m)return `<span class="muted">belum ada</span>${info} ${pilih("Lengkapi berkas")}`;
+  return `<div class="hasil"><div data-hasil="${id}" data-k="${k}" data-img="${m.type?.startsWith("image/")?1:""}" data-v="${safe(m.name+m.size)}"><span class="muted">Memuat...</span></div>${info}${terkunci(id)?'<span class="muted">🔒 Terkunci</span>':`<details><summary>Edit</summary>${pilih("Ganti")} <button type="button" class="mini-link" onclick="hapusBerkas('${id}','${k}')">Hapus</button></details>`}</div>`;
+}
+function muatHasil(){
+  for(const el of document.querySelectorAll("#content [data-hasil]:not([data-muat])")){
+    if(!el.offsetParent)continue;
+    el.dataset.muat=1;
+    const {hasil:id,k,v,img}=el.dataset,key=id+k+v;
+    if(!URLB.has(key))URLB.set(key,sb.storage.from("berkas").createSignedUrl(path(id+"::"+k),3600).then(r=>{if(r.error)throw r.error;setTimeout(()=>URLB.delete(key),3500000);return r.data.signedUrl}));
+    URLB.get(key).then(u=>{const x=safe(u);el.innerHTML=img?`<a href="${x}" target="_blank" rel="noopener"><img src="${x}" alt="Berkas"></a>`:`<iframe src="${x}" title="Berkas"></iframe><a class="mini-link" href="${x}" target="_blank" rel="noopener">Buka PDF</a>`}).catch(()=>{URLB.delete(key);el.textContent="Gagal memuat berkas"});
+  }
+}
+new MutationObserver(muatHasil).observe($("#content"),{childList:true,subtree:true,attributes:true,attributeFilter:["hidden"]});
+function ubahBerkas(id,k,meta){
+  const p=db.people.find(x=>x.id===id),d={...p,...db.submissions.find(x=>x.target===id&&x.type==="ubah")};
+  const {id:_,type,status,target,docs,...data}=d;
+  data.documents={...d.documents};
+  if(meta)data.documents[k]=meta;else delete data.documents[k];
+  data.docs=lengkap(data);
+  if(me.role==="admin"){Object.assign(p,data);persist()}else propose("ubah",id,{...data,personId:id,base:p.base});
+  if($("#editOneForm"))document.getElementById(`preview-${id}-${k}`).innerHTML=isiBerkas(id,+k.slice(1));
+  else{go("berkas");showDocs(id)}
+}
+async function hapusBerkas(id,k){
+  if(!confirm("Hapus berkas ini?"))return;
+  // akun pangkalan: file asli dipertahankan sampai Admin mengonfirmasi
+  if(me.role==="admin")await removeDocBlob(id+"::"+k);
+  ubahBerkas(id,k,null);
+  msg(me.role==="admin"?"Berkas dihapus":"Penghapusan menunggu konfirmasi Admin");
+}
+document.addEventListener("change",async e=>{
+  const el=e.target;if(!el.matches("[data-lengkapi]"))return;
+  const f=el.files[0],id=el.dataset.lengkapi,k=el.dataset.dk;if(!f)return;
+  if(f.size>5*1024*1024){el.value="";return msg("Ukuran berkas maksimal 5 MB")}
+  msg("Mengunggah...");
+  try{
+    await saveDocBlob(id+"::"+k,f);
+    URLB.clear();FOTO.clear();
+    ubahBerkas(id,k,{name:f.name,type:f.type,size:f.size});
+    msg(me.role==="admin"?"Berkas tersimpan":"Terkirim, menunggu konfirmasi Admin");
+  }catch(err){el.value=""}
+});
+</script>
+<style>.doc-item input[hidden]{display:none}.doc-item details summary{cursor:pointer;color:var(--gold2);margin:4px 0}</style>
+<script>
+// Registrasi: berkas yang sudah ada tampil langsung, Edit = Ganti / Hapus
+function rapikanDoc(input){
+  const key=input.dataset.docKey,dk=input.dataset.doc,full=key+"::"+dk,box=document.getElementById(`preview-${key}-${dk}`);if(!box)return;
+  const f=regDraftFiles[full],w=db.submissions.find(x=>x.personId===key&&x.status==="menunggu"),p=db.people.find(x=>x.id===key),m=regRemovedDocs[full]?null:(w?.documents||p?.documents)?.[dk];
+  input.hidden=!!(f||m)||terkunci(key);
+  if(!f&&!m){box.innerHTML='<span class="muted">Belum dilampirkan</span>';return}
+  let isi;
+  if(f){const u=URL.createObjectURL(f);isi=(f.type.startsWith("image/")?`<img src="${u}" alt="Berkas">`:`<iframe src="${u}" title="Berkas"></iframe>`)+'<span class="muted">Belum disimpan</span>'}
+  else isi=`<div data-hasil="${key}" data-k="${dk}" data-img="${m.type?.startsWith("image/")?1:""}" data-v="${safe(m.name+m.size)}"><span class="muted">Memuat...</span></div>`;
+  box.innerHTML=`<div class="hasil">${isi}${terkunci(key)?'<span class="muted">🔒 Terkunci</span>':`<details><summary>Edit</summary><button type="button" class="mini-link" data-ganti>Ganti</button> <button type="button" class="mini-link" data-buang>Hapus</button></details>`}</div>`;
+  muatHasil();
+}
+const rapikanSemua=()=>document.querySelectorAll("#content input[data-doc-key]:not([data-rapi])").forEach(i=>{i.dataset.rapi=1;rapikanDoc(i)});
+new MutationObserver(rapikanSemua).observe($("#content"),{childList:true,subtree:true});
+// panel berkas dibuka lewat class "open"
+new MutationObserver(muatHasil).observe($("#content"),{subtree:true,attributes:true,attributeFilter:["class"]});
+$("#content").addEventListener("click",async e=>{
+  const b=e.target.closest("[data-ganti],[data-buang]");if(!b)return;
+  const input=b.closest(".doc-item").querySelector("input[data-doc-key]");
+  if(b.matches("[data-ganti]"))return input.click();
+  if(!confirm("Hapus berkas ini?"))return;
+  const key=input.dataset.docKey,dk=input.dataset.doc,ada=db.people.some(x=>x.id===key)||db.submissions.some(x=>x.personId===key);
+  input.value="";
+  await clearRegDoc(key,dk,ada?key:"");
+  rapikanDoc(input);
+  msg('Tekan "Simpan Data Pendaftaran" untuk menyimpan perubahan');
+});
+$("#content").addEventListener("change",e=>{
+  const i=e.target;if(!i.matches("input[data-doc-key]")||!i.files[0]||i.files[0].size>5*1024*1024)return;
+  delete regRemovedDocs[i.dataset.docKey+"::"+i.dataset.doc];
+  setTimeout(()=>rapikanDoc(i));
+});
+</script>
+<style>.profil{display:flex;flex-wrap:wrap;gap:24px;align-items:center}.profil .av{width:112px;height:112px;border-radius:50%;border:2px solid var(--gold2);object-fit:contain;display:grid;place-items:center;font-size:40px;color:var(--gold2);padding:6px}.profil h2{margin:0}.info{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;margin:24px 0 0}.info dt{color:var(--gold2);font-size:13px}.info dd{margin:4px 0 0;overflow-wrap:anywhere}.aksi{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}</style>
+<script>
+// kunci data oleh Admin
+const dikunci=id=>!!db.people.find(p=>p.id===id)?.kunci;
+const terkunci=id=>me.role!=="admin"&&dikunci(id);
+function tombolBaris(id){
+  const admin=me.role==="admin",k=dikunci(id);
+  if(!admin)return k?'<span class="muted">🔒 Terkunci</span>':`<button class="mini-link" onclick="editPerson('${id}')">Edit</button>`;
+  return `<button class="mini-link" onclick="editPerson('${id}')">Edit</button><button class="mini-link" onclick="kunciData('${id}')">${k?"🔓 Buka kunci":"🔒 Kunci"}</button>${k?"":`<button class="mini-link" onclick="movePerson('${id}')">Hapus</button>`}`;
+}
+function kunciData(id){
+  const p=db.people.find(x=>x.id===id);if(!p||me.role!=="admin")return;
+  if(!p.kunci&&db.submissions.some(x=>(x.target===id||x.personId===id)&&x.status==="menunggu"))return msg("Konfirmasi atau tolak dulu pengajuan data ini.");
+  p.kunci=!p.kunci;persist();go(active);msg(p.kunci?"Data dikunci":"Kunci dibuka");
+}
+function kunciBaris(){
+  if(me.role==="admin")return;
+  document.querySelectorAll("#content [data-reg]").forEach(i=>{if(dikunci(i.dataset.key)){i.disabled=true;i.title="🔒 Dikunci Admin"}});
+}
+new MutationObserver(kunciBaris).observe($("#content"),{childList:true,subtree:true});
+// profil akun pangkalan
+const setelanLama=settings;
+settings=function(){
+  if(me.role==="admin")return setelanLama();
+  const l=LOGOS.get(me.name),baris=(t,v)=>`<div><dt>${t}</dt><dd>${safe(v||"—")}</dd></div>`;
+  const isi=(t,n,v,extra="")=>`<div class="field"><label>${t}</label><input name="${n}" value="${safe(v||"")}" ${extra}></div>`;
+  return `<div class="card"><div class="profil">${l?`<img class="av" src="${safe(l)}" alt="Foto profil">`:`<span class="av">${safe(me.name.charAt(0).toUpperCase())}</span>`}
+  <div><h2>${safe(me.name)}</h2><p class="muted">@${safe(me.username)} · Akun Pangkalan</p><div class="aksi"><label class="btn secondary" style="cursor:pointer">Edit foto profil<input type="file" accept="image/*" id="logoInput" hidden></label><button type="button" class="btn" onclick="const c=document.getElementById('editProfil');c.hidden=!c.hidden">Edit profil</button></div></div></div>
+  <dl class="info">${baris("Nomor WhatsApp",me.phone)}${baris("Email",me.email)}${baris("Alamat",me.address)}</dl></div>
+  <div class="card" id="editProfil" style="margin-top:16px" hidden><h3>Edit profil</h3><form id="profileForm">${isi("Username (diubah oleh Admin)","username",me.username,"readonly")}${isi("Nomor WhatsApp","phone",me.phone)}${isi("Email","email",me.email,'type="email"')}<div class="field"><label>Alamat</label><textarea name="address">${safe(me.address||"")}</textarea></div>${isi("Password baru (opsional)","password","",'type="password" minlength="6"')}<button class="btn">Simpan perubahan</button></form></div>`;
+};
 </script>
 </body></html>
