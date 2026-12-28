@@ -237,21 +237,33 @@ async function uploadLogoGudep(userId,file){
  const path=`${userId}/logo-gugus-depan.${ext}`;
  must(await sb.storage.from("berkas").upload(path,file,{upsert:true,contentType:file.type}));
 }
+// logo dari pendaftaran disimpan juga sebagai logo yang ditampilkan aplikasi
+async function simpanLogo(client,file){
+ try{const b=await createImageBitmap(file),c=document.createElement("canvas"),k=Math.min(1,160/Math.max(b.width,b.height));
+  c.width=Math.round(b.width*k);c.height=Math.round(b.height*k);c.getContext("2d").drawImage(b,0,0,c.width,c.height);
+  must(await client.rpc("simpan_logo",{p:c.toDataURL("image/png")}));return true}
+ catch(e){console.warn("Logo belum tersimpan",e);return false}}
+// akun lama: ambil logo yang dulu sudah diunggah saat daftar
+async function pulihkanLogo(){
+ if(me.role!=="member")return;
+ const r=await sb.rpc("logo_pangkalan");if(r.error||r.data.some(x=>x.name===me.name&&x.logo))return;
+ const st=sb.storage.from("berkas"),l=await st.list(me.id),f=l.data?.find(x=>x.name.startsWith("logo-gugus-depan."));if(!f)return;
+ const d=await st.download(me.id+"/"+f.name);if(d.data&&await simpanLogo(sb,d.data)){await load();go(active)}}
 async function masuk(user){
  const p=must(await sb.from("profiles").select().eq("id",user.id).single());
  if(p.role==="pending"){await load();await sb.auth.signOut();return done()}
  if(p.role==="nonaktif"){await sb.auth.signOut();return msg("Akun dinonaktifkan")}
  me=p;
  // halaman login tetap tampil sampai data siap, jadi tidak ada layar kosong
- await load();signIn(p)}
+ await load();signIn(p);pulihkanLogo().catch(e=>console.warn(e))}
 document.addEventListener("submit",async e=>{
  const id=e.target.id;if(!["loginForm","requestForm","accountForm","adminPassForm","profileForm"].includes(id))return;
  e.preventDefault();e.stopPropagation();const f=Object.fromEntries(new FormData(e.target));
  const b=e.target.querySelector("button:not([type=button])");if(b?.disabled)return;const t=b?.innerHTML;if(b){b.disabled=true;b.textContent="Memproses..."}
  try{
   if(id==="loginForm"){const r=await sb.auth.signInWithPassword({email:mail(clean($("#username").value)),password:$("#password").value});if(r.error)return msg("Username atau password salah.");await masuk(r.data.user)}
-  if(id==="requestForm"){const userId=await daftar(sb,f);await uploadLogoGudep(userId,f.logoGudep);e.target.reset();await load();await sb.auth.signOut();done()}
-  if(id==="accountForm"){const tmp=supabase.createClient(URL_SB,KEY,{auth:{persistSession:false,autoRefreshToken:false,storageKey:"tmp"}});const userId=await daftar(tmp,f);await uploadLogoGudep(userId,f.logoGudep);await setRole(userId,"member")}
+  if(id==="requestForm"){const userId=await daftar(sb,f);await uploadLogoGudep(userId,f.logoGudep);await simpanLogo(sb,f.logoGudep);e.target.reset();await load();await sb.auth.signOut();done()}
+  if(id==="accountForm"){const tmp=supabase.createClient(URL_SB,KEY,{auth:{persistSession:false,autoRefreshToken:false,storageKey:"tmp"}});const userId=await daftar(tmp,f);await uploadLogoGudep(userId,f.logoGudep);await simpanLogo(tmp,f.logoGudep);await setRole(userId,"member")}
   if(id==="adminPassForm"){if(f.next!==f.again)return msg("Ulangan sandi tidak sama");const c=await sb.auth.signInWithPassword({email:mail(me.username),password:f.old});if(c.error)return msg("Sandi lama salah");must(await sb.auth.updateUser({password:f.next}));e.target.reset();msg("Sandi diubah")}
   if(id==="profileForm"){if(clean(f.username)!==me.username)msg("Username hanya bisa diubah Admin");if(f.password)must(await sb.auth.updateUser({password:f.password}));must(await sb.rpc("ubah_profil",{p_phone:f.phone,p_email:me.email||"",p_address:f.address}));Object.assign(me,{phone:f.phone,address:f.address});go("pengaturan");msg("Profil disimpan")}
  }catch(err){fail(err)}finally{if(b){b.disabled=false;b.innerHTML=t}}
@@ -1184,7 +1196,9 @@ dashboard=function(){
   const kotak=[...t.content.querySelectorAll(".stat")].find(x=>/Total Peserta/.test(x.textContent));
   if(!kotak)return h;
   const kartu=(judul,a,ikon)=>{const pi=a.filter(p=>p.gender==="Perempuan").length,pa=a.filter(p=>p.gender==="Laki-laki").length;return stat(judul,a.length,`PA ${pa} · PI ${pi}`,ikon)};
-  const a=visiblePeople();
+  // hanya data bernama milik akun pangkalan yang masih aktif
+  const aktif=new Set(db.users.filter(u=>u.role==="member").map(u=>u.name));
+  const a=visiblePeople().filter(p=>p.name?.trim()&&aktif.has(p.base));
   kotak.outerHTML=kartu("Bindap",a.filter(p=>p.role==="Bindap"),"★")+kartu("Peserta",a.filter(p=>p.role!=="Bindap"),"♙");
   return t.innerHTML;
 };
