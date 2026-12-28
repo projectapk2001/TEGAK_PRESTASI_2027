@@ -294,7 +294,22 @@ function grouped(list,cols,row){let base=null,kind=null,n=0;return ordered(list)
 // logo pangkalan
 let LOGOS=new Map();
 const baseLoad=load;
-load=async function(){await baseLoad();if(!me)return;sb.rpc("logo_pangkalan").then(r=>{if(r.error)return;LOGOS=new Map(r.data.map(x=>[x.name,x.logo]));decorate();if(me&&active==="pengaturan"&&me.role!=="admin")go(active)})};
+load=async function(){await baseLoad();if(!me)return;sb.rpc("logo_pangkalan").then(r=>{if(!r.error)LOGOS=new Map(r.data.map(x=>[x.name,x.logo]));decorate();if(me&&active==="pengaturan"&&me.role!=="admin")go(active);lengkapiLogo().catch(e=>console.warn(e))})};
+// Profil tanpa logo memakai lampiran logo yang diunggah saat pendaftaran
+const LOGO_DAFTAR=new Map();
+async function lengkapiLogo(){
+ if(!me)return;
+ const akun=me.role==="admin"?db.users.filter(u=>u.role==="member"):[me],st=sb.storage.from("berkas");let baru=false;
+ await Promise.all(akun.filter(u=>u.id&&!LOGOS.get(u.name)).map(async u=>{
+  let url=LOGO_DAFTAR.get(u.id);
+  if(!url){
+   const l=await st.list(u.id),f=l.data?.find(x=>x.name.startsWith("logo-gugus-depan."));
+   if(!f)return console.warn("Lampiran logo tidak ditemukan",u.name,l.error||"");
+   const d=await st.download(u.id+"/"+f.name);if(!d.data)return console.warn("Logo gagal diunduh",u.name,d.error);
+   url=await new Promise(ok=>{const r=new FileReader();r.onload=()=>ok(r.result);r.readAsDataURL(d.data)});
+   LOGO_DAFTAR.set(u.id,url)}
+  LOGOS.set(u.name,url);baru=true}));
+ if(baru&&me){decorate();if(["pengaturan","dashboard"].includes(active))go(active)}}
 function logoImg(n){const i=new Image();i.className="lg";i.alt="";i.src=LOGOS.get(n);return i}
 function decorate(){document.querySelectorAll("#content td,#content .podium-item b").forEach(el=>{if(el.querySelector(".lg,.logo-basis")||el.closest(".podium-base"))return;const t=el.textContent.replace(/^Pangkalan: /,"");const names=el.tagName==="B"?t.split(" / "):[t];names.filter(n=>LOGOS.get(n)).reverse().forEach(n=>el.prepend(logoImg(n)))})}
 new MutationObserver(decorate).observe($("#content"),{childList:true,subtree:true});
