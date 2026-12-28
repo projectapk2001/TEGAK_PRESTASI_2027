@@ -149,7 +149,8 @@ function restore(i){let x=db.trash.splice(i,1)[0];if(x.type==="Data Peserta")db.
 function purge(i){if(confirm("Hapus permanen data ini?")){db.trash.splice(i,1);persist();go("sampah")}}
 function approveRequest(i){let r=db.requests[i];if(db.users.some(u=>u.username===r.username)){msg("Username sudah digunakan");return}db.users.push({id:uid(),role:"member",...r});db.requests.splice(i,1);persist();go("pengaturan");msg("Akun pangkalan dibuat")}
 function show(v){["loginView","requestView","doneView"].forEach(x=>$("#"+x).classList.toggle("hide",x!==v));$(".login-side").scrollIntoView()}
-function done(){let link=u=>/^https?:\/\//i.test(u||""),w=db.info.wa;$("#doneView").innerHTML=`<h2>Menunggu persetujuan</h2><p>Akun Anda sudah diajukan. Anda bisa login setelah Admin mengonfirmasi.</p>${link(w)?`<a class="btn" target="_blank" rel="noopener" href="${safe(w)}">Gabung grup WhatsApp</a><div id="qrBox"></div>`:'<p class="muted">Tautan grup WhatsApp belum ditambahkan Admin.</p>'}<p><button class="linkbtn" data-back>← Kembali ke login</button></p>`;show("doneView");if(link(w)){if(window.QRCode)new QRCode($("#qrBox"),{text:w,width:180,height:180});else $("#qrBox").remove()}}
+function done(){let link=u=>/^https?:\/\//i.test(u||""),w=db.info.wa;$("#doneView").innerHTML=`<h2>Pengajuan akun sedang diproses</h2><p>Akun kamu sedang diajukan ke Admin. Silakan tunggu informasi selanjutnya.</p><p>Gabung ke grup WhatsApp untuk mendapatkan informasi lebih lanjut, atau hubungi Admin kegiatan.</p>${link(w)?`<a class="btn" target="_blank" rel="noopener" href="${safe(w)}">Gabung Grup WhatsApp</a><div id="qrBox"></div>`:'<p class="muted">Tautan grup WhatsApp belum ditambahkan Admin. Silakan hubungi Admin.</p>'}<p><button class="linkbtn" data-back>← Kembali ke login</button></p>`;show("doneView");if(link(w)){if(window.QRCode)new QRCode($("#qrBox"),{text:w,width:180,height:180});else $("#qrBox").remove()}}
+function doneWithLogoWarning(){done();const p=document.querySelector("#doneView p");if(p)p.insertAdjacentHTML("afterend",'<p class="muted">Pengajuan sudah tercatat, tetapi logo belum berhasil disimpan. Mohon hubungi Admin untuk bantuan. Jangan mengirim pengajuan baru.</p>')}
 $("#loginForm").addEventListener("submit",e=>{e.preventDefault();let n=$("#username").value.trim(),p=$("#password").value,match=u=>u.username===n&&u.password===p,user=db.users.find(match);if(user)signIn(user);else if(db.requests.some(match))done();else msg("Username atau password salah.")});
 document.addEventListener("click",e=>{if(e.target.closest("[data-back]"))show("loginView")});
 window.addEventListener("storage",e=>{if(e.key==="nagara2027_data"&&e.newValue){db=JSON.parse(e.newValue);if(me&&me.role==="admin")nav()}});
@@ -261,15 +262,22 @@ async function masuk(user){
  me=p;
  // halaman login tetap tampil sampai data siap, jadi tidak ada layar kosong
  await load();signIn(p);pulihkanLogo().catch(e=>console.warn(e))}
+// Pembatas satu pengajuan pada browser/perangkat yang sama.
+const DEVICE_REQUEST_KEY="tpn2027_device_request_v1";
+function deviceHasRequested(){try{return localStorage.getItem(DEVICE_REQUEST_KEY)==="submitted"}catch(_){return false}}
+function markDeviceRequested(){try{localStorage.setItem(DEVICE_REQUEST_KEY,"submitted")}catch(_){}}
+$("#toggleRequest").onclick=()=>{if(deviceHasRequested())done();else show("requestView")};
 document.addEventListener("submit",async e=>{
  const id=e.target.id;if(!["loginForm","requestForm","accountForm","adminPassForm","profileForm"].includes(id))return;
- e.preventDefault();e.stopPropagation();const f=Object.fromEntries(new FormData(e.target));
+ if(id==="requestForm"&&deviceHasRequested()){e.preventDefault();e.stopImmediatePropagation();done();return}
+ e.preventDefault();e.stopImmediatePropagation();const f=Object.fromEntries(new FormData(e.target));
  const b=e.target.querySelector("button:not([type=button])");if(b?.disabled)return;const t=b?.innerHTML;if(b){b.disabled=true;b.textContent="Memproses..."}
  try{
   if(id==="loginForm"){const r=await sb.auth.signInWithPassword({email:mail(clean($("#username").value)),password:$("#password").value});if(r.error)return msg("Username atau password salah.");await masuk(r.data.user)}
   if(id==="requestForm"){cekLogo(f.logoGudep);const userId=await daftar(sb,f);
-   try{await uploadLogoGudep(userId,f.logoGudep);await simpanLogo(sb,f.logoGudep)}
-   catch(x){console.error(x);await sb.auth.signOut();e.target.reset();return msg("Akun sudah dibuat, tetapi logo gagal diunggah. Jangan daftar ulang, hubungi Admin.")}
+   markDeviceRequested();
+   try{await uploadLogoGudep(userId,f.logoGudep);const logoSaved=await simpanLogo(sb,f.logoGudep);if(!logoSaved)console.warn("Logo tersimpan di Storage; sinkronisasi logo profil akan dipulihkan saat akun masuk.")}
+   catch(x){console.error(x);await sb.auth.signOut();e.target.reset();await load();return doneWithLogoWarning()}
    e.target.reset();await load();await sb.auth.signOut();done()}
   if(id==="accountForm"){const tmp=supabase.createClient(URL_SB,KEY,{auth:{persistSession:false,autoRefreshToken:false,storageKey:"tmp"}});cekLogo(f.logoGudep);const userId=await daftar(tmp,f);await uploadLogoGudep(userId,f.logoGudep);await simpanLogo(tmp,f.logoGudep);await setRole(userId,"member")}
   if(id==="adminPassForm"){if(f.next!==f.again)return msg("Ulangan sandi tidak sama");const c=await sb.auth.signInWithPassword({email:mail(me.username),password:f.old});if(c.error)return msg("Sandi lama salah");must(await sb.auth.updateUser({password:f.next}));e.target.reset();msg("Sandi diubah")}
