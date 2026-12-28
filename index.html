@@ -218,7 +218,7 @@ async function akun(target,aksi,nilai){try{must(await sb.rpc("admin_akun",{targe
 async function setRole(id,role){try{must(await sb.from("profiles").update({role}).eq("id",id));await load();go(active);msg("Berhasil")}catch(e){fail(e)}}
 function approveRequest(i){setRole(db.requests[i].id,"member")}
 function rejectRequest(i){if(confirm("Tolak pengajuan akun ini?"))akun(db.requests[i].id,"hapus")}
-function deleteAccount(id){setRole(id,"nonaktif")}
+function deleteAccount(id){if(confirm("Hapus akun ini secara permanen? Akun tidak bisa dipulihkan."))akun(id,"hapus")}
 function resetPassword(id){const v=prompt("Password baru (min. 6 karakter)");if(v?.length>=6)akun(id,"sandi",v);else if(v)msg("Minimal 6 karakter")}
 function changeUsername(id){const v=clean(prompt("Username baru")||"");if(/^[a-z0-9._-]{3,}$/.test(v))akun(id,"username",v);else if(v)msg("Username tidak valid")}
 function restore(i){const x=db.trash[i];if(x.type==="Akun Pangkalan")return setRole(x.data.id,"member");db.trash.splice(i,1);db.people.push(x.data);persist();go("sampah")}
@@ -227,12 +227,17 @@ async function daftar(client,f){
  const username=clean(f.username);
  if(!/^[a-z0-9._-]{3,}$/.test(username))throw Error("Username min. 3 karakter, tanpa spasi");
  const r=await client.auth.signUp({email:mail(username),password:f.password,options:{data:{name:f.name,phone:f.phone,email:"",address:f.address}}});
- if(r.error)throw Error(/database|registered/i.test(r.error.message)?"Username atau nama pangkalan sudah dipakai":r.error.message);
+ if(r.error){const m=r.error.message;console.error("signUp:",r.error);
+  if(/already (been )?registered/i.test(m))throw Error(`Username "${username}" sudah terdaftar. Pakai username lain, atau coba login jika sebelumnya sudah pernah mendaftar.`);
+  if(/database/i.test(m))throw Error(`Database menolak pendaftaran. Kemungkinan nama pangkalan "${f.name}" sudah dipakai. Jika nama ini belum pernah dipakai, hubungi Admin.`);
+  throw Error(m)}
  return r.data.user.id}
-async function uploadLogoGudep(userId,file){
+function cekLogo(file){
  if(!file||!file.size)throw Error("Logo Gugus Depan Sekolah wajib dilampirkan sebelum akun dibuat.");
  if(!["image/png","image/jpeg","image/webp"].includes(file.type))throw Error("Logo harus berupa gambar PNG, JPG, atau WEBP");
- if(file.size>5*1024*1024)throw Error("Ukuran logo maksimal 5 MB");
+ if(file.size>5*1024*1024)throw Error("Ukuran logo maksimal 5 MB");}
+async function uploadLogoGudep(userId,file){
+ cekLogo(file);
  const ext=({ "image/png":"png","image/jpeg":"jpg","image/webp":"webp"})[file.type];
  const path=`${userId}/logo-gugus-depan.${ext}`;
  must(await sb.storage.from("berkas").upload(path,file,{upsert:true,contentType:file.type}));
@@ -262,8 +267,11 @@ document.addEventListener("submit",async e=>{
  const b=e.target.querySelector("button:not([type=button])");if(b?.disabled)return;const t=b?.innerHTML;if(b){b.disabled=true;b.textContent="Memproses..."}
  try{
   if(id==="loginForm"){const r=await sb.auth.signInWithPassword({email:mail(clean($("#username").value)),password:$("#password").value});if(r.error)return msg("Username atau password salah.");await masuk(r.data.user)}
-  if(id==="requestForm"){const userId=await daftar(sb,f);await uploadLogoGudep(userId,f.logoGudep);await simpanLogo(sb,f.logoGudep);e.target.reset();await load();await sb.auth.signOut();done()}
-  if(id==="accountForm"){const tmp=supabase.createClient(URL_SB,KEY,{auth:{persistSession:false,autoRefreshToken:false,storageKey:"tmp"}});const userId=await daftar(tmp,f);await uploadLogoGudep(userId,f.logoGudep);await simpanLogo(tmp,f.logoGudep);await setRole(userId,"member")}
+  if(id==="requestForm"){cekLogo(f.logoGudep);const userId=await daftar(sb,f);
+   try{await uploadLogoGudep(userId,f.logoGudep);await simpanLogo(sb,f.logoGudep)}
+   catch(x){console.error(x);await sb.auth.signOut();e.target.reset();return msg("Akun sudah dibuat, tetapi logo gagal diunggah. Jangan daftar ulang, hubungi Admin.")}
+   e.target.reset();await load();await sb.auth.signOut();done()}
+  if(id==="accountForm"){const tmp=supabase.createClient(URL_SB,KEY,{auth:{persistSession:false,autoRefreshToken:false,storageKey:"tmp"}});cekLogo(f.logoGudep);const userId=await daftar(tmp,f);await uploadLogoGudep(userId,f.logoGudep);await simpanLogo(tmp,f.logoGudep);await setRole(userId,"member")}
   if(id==="adminPassForm"){if(f.next!==f.again)return msg("Ulangan sandi tidak sama");const c=await sb.auth.signInWithPassword({email:mail(me.username),password:f.old});if(c.error)return msg("Sandi lama salah");must(await sb.auth.updateUser({password:f.next}));e.target.reset();msg("Sandi diubah")}
   if(id==="profileForm"){if(clean(f.username)!==me.username)msg("Username hanya bisa diubah Admin");if(f.password)must(await sb.auth.updateUser({password:f.password}));must(await sb.rpc("ubah_profil",{p_phone:f.phone,p_email:me.email||"",p_address:f.address}));Object.assign(me,{phone:f.phone,address:f.address});go("pengaturan");msg("Profil disimpan")}
  }catch(err){fail(err)}finally{if(b){b.disabled=false;b.innerHTML=t}}
@@ -1329,8 +1337,8 @@ isiLaporan=function(b){
     const ket=ada&&beres?"Berkas lengkap":!ada&&beres?"Pas foto belum ada":"Berkas belum lengkap";
     return `<tr><td>${i+1}</td><td>${safe(p.name)}</td><td>${safe(p.role||"Peserta")}</td><td class="pf">${foto}</td><td>${ket}</td><td class="ttd"></td></tr>`;
   }).join("");
-  return `<style>@media print{@page{margin:0}#cetakan .laporan-cetak-pangkalan{padding:8mm 10mm 0}#cetakan .identitas-cetak{margin:0 0 6px!important}#cetakan .identitas-cetak img{width:16mm!important;height:16mm!important;object-fit:contain;display:block;margin:0 auto 2px!important}#cetakan .identitas-cetak h2{font-size:15px!important;margin:0!important}#cetakan .identitas-cetak p{font-size:10px!important;margin:2px 0 0!important}#cetakan .kop-kiri{text-align:left;margin:0 0 8px;font-size:11px;color:#000}#cetakan .kop-kiri h2{text-align:center!important;font-size:14px;margin:0 0 4px}#cetakan .kop-kiri p{margin:2px 0}#cetakan .kop-baris{display:flex;align-items:center;gap:6px;margin:2px 0}#cetakan .kop-kiri .logo-kop{width:10mm;height:10mm;object-fit:contain}#cetakan .daftar-a{font-size:11px}#cetakan .daftar-a th,#cetakan .daftar-a td{padding:3px 6px!important}#cetakan .daftar-a tbody tr{height:17mm!important}#cetakan .daftar-a img{width:11.25mm!important;height:15mm!important;object-fit:cover}#cetakan .daftar-a th:nth-child(4),#cetakan .daftar-a .pf{width:16mm!important}#cetakan .daftar-a .jeda th,#cetakan .daftar-a .jeda td{height:6mm;padding:0!important;border:0!important;background:#fff!important}}</style><section class="laporan-cetak-pangkalan"><header class="kop-kiri"><h2>DAFTAR DATA TEGAK PRESTASI NASIONAL 2027</h2><p>Tanggal:</p><div class="kop-baris"><span>Daftar Pangkalan:</span>${logoPangkalanHTML(b,"logo-kop")}<b>${safe(b)}</b></div>${["Bindap","Peserta"].map(k=>{const a=orangLaporan(b).filter(p=>(p.role||"Peserta")===k),n=j=>a.filter(p=>jenisLabel(p.gender)===j).length;return `<p>Jumlah ${k}: PA ${n("PUTRA")} orang, PI ${n("PUTRI")} orang</p>`}).join("")}</header>
-  <table class="daftar-a"><thead><tr class="jeda"><th colspan="6"></th></tr><tr><th>No</th><th>Nama</th><th>Jabatan</th><th>Pas Foto</th><th>Keterangan</th><th>TTD</th></tr></thead><tbody>${baris||'<tr><td colspan="6">Belum ada data.</td></tr>'}</tbody><tfoot><tr class="jeda"><td colspan="6"></td></tr></tfoot></table></section>`;
+  return `<style>@media print{#cetakan .kop-surat{text-align:center;border-bottom:4px double #000;padding-bottom:5px;margin-bottom:8px}#cetakan .kop-surat h1{font-size:16px;margin:0;color:#000}#cetakan .kop-surat h2{margin:0}#cetakan table.kop-ket{width:auto;border-collapse:collapse;font-size:11px}#cetakan table.kop-ket td{border:0!important;padding:1px 10px 1px 0!important;text-align:left;background:none}#cetakan .ttd-blok{break-inside:avoid;page-break-inside:avoid;padding-top:6mm;font-size:11px;color:#000}#cetakan .ttd-blok .tgl{text-align:right;margin:0 0 3mm}#cetakan .ttd-grid{display:grid;grid-template-columns:1fr 1fr;gap:6mm 30mm;text-align:center}#cetakan .ttd-grid p{margin:0}#cetakan .ttd-grid .nama{margin-top:18mm}@page{margin:0}#cetakan .laporan-cetak-pangkalan{padding:8mm 10mm 0}#cetakan .identitas-cetak{margin:0 0 6px!important}#cetakan .identitas-cetak img{width:16mm!important;height:16mm!important;object-fit:contain;display:block;margin:0 auto 2px!important}#cetakan .identitas-cetak h2{font-size:15px!important;margin:0!important}#cetakan .identitas-cetak p{font-size:10px!important;margin:2px 0 0!important}#cetakan .kop-kiri{text-align:left;margin:0 0 8px;font-size:11px;color:#000}#cetakan .kop-kiri h2{text-align:center!important;font-size:14px;margin:0 0 4px}#cetakan .kop-kiri p{margin:2px 0}#cetakan .kop-baris{display:flex;align-items:center;gap:6px;margin:2px 0}#cetakan .kop-kiri .logo-kop{width:10mm;height:10mm;object-fit:contain}#cetakan .daftar-a{font-size:11px}#cetakan .daftar-a th,#cetakan .daftar-a td{padding:3px 6px!important}#cetakan .daftar-a tbody tr{height:17mm!important}#cetakan .daftar-a img{width:11.25mm!important;height:15mm!important;object-fit:cover}#cetakan .daftar-a th:nth-child(4),#cetakan .daftar-a .pf{width:16mm!important}#cetakan .daftar-a .jeda th,#cetakan .daftar-a .jeda td{height:6mm;padding:0!important;border:0!important;background:#fff!important}}</style><section class="laporan-cetak-pangkalan"><header class="kop-kiri"><div class="kop-surat"><h2>DAFTAR ADMINISTRASI PANGKALAN PADA KEGIATAN</h2><h1>TEGAK PRESTASI NASIONAL TAHUN 2027</h1><p>Alamat: Mamuju ........................................</p></div><table class="kop-ket"><tr><td>Tanggal</td><td>:</td></tr><tr><td>Nama pangkalan</td><td>: <b>${safe(b)}</b></td></tr>${["Bindap","Peserta"].map(k=>{const a=orangLaporan(b).filter(p=>(p.role||"Peserta")===k),n=j=>a.filter(p=>jenisLabel(p.gender)===j).length;return `<tr><td>Jumlah ${k.toLowerCase()}</td><td>: ${a.length} orang (PA ${n("PUTRA")}, PI ${n("PUTRI")})</td></tr>`}).join("")}</table></header>
+  <table class="daftar-a"><thead><tr class="jeda"><th colspan="6"></th></tr><tr><th>No</th><th>Nama</th><th>Jabatan</th><th>Pas Foto</th><th>Keterangan</th><th>TTD</th></tr></thead><tbody>${baris||'<tr><td colspan="6">Belum ada data.</td></tr>'}</tbody><tfoot><tr class="jeda"><td colspan="6"></td></tr></tfoot></table><div class="ttd-blok"><p class="tgl">Mamuju, ........ ................................ ............</p><div class="ttd-grid">${["Perwakilan Peserta","Panitia Registrasi","Saksi Peserta","Saksi Panitia"].map(t=>`<div><p>${t}</p><p class="nama">(........................................)</p></div>`).join("")}</div></div></section>`;
 };
 // Akun pangkalan hanya melihat laporan data pangkalannya; tidak mencetak klasemen/skor lomba.
 const laporanCetakSebelumnya=reports;
