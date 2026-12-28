@@ -183,11 +183,19 @@ function rows(){let o={};for(let k of["people","submissions"])for(let x of db[k]
  if(me?.role==="admin"){o["app|info"]=JSON.stringify(db.info);o["app|competitions"]=JSON.stringify(db.competitions);o["app|trash"]=JSON.stringify(db.trash.filter(t=>t.type==="Data Peserta"))}return o}
 async function load(){
  await queue;
- const [r,a,pr]=await Promise.all([sb.from("records").select(),sb.from("app").select(),me?(me.role==="admin"?sb.from("profiles").select():sb.rpc("daftar_pangkalan")):{data:[]}]).then(x=>x.map(must));
+ // Pengunjung yang belum login tidak perlu mengunduh seluruh data peserta/profil.
+ // Data baru dimuat setelah identitas pengguna berhasil diverifikasi.
+ if(!me)return;
+ const [r,a,pr]=await Promise.all([
+  sb.from("records").select("kind,id,data"),
+  sb.from("app").select("key,data"),
+  me.role==="admin"
+   ?sb.from("profiles").select("id,username,name,phone,email,address,role,logo")
+   :sb.rpc("daftar_pangkalan")
+ ]).then(x=>x.map(must));
  const app=Object.fromEntries(a.map(x=>[x.key,x.data]));
  db.info={...starter.info,...app.info};db.competitions=app.competitions||[];db.trash=app.trash||[];
  for(let k of["people","submissions"])db[k]=r.filter(x=>x.kind===k).map(x=>x.data);
- if(!me)return;
  if(me.role==="admin"){const p=pr;
   db.users=p.filter(u=>u.role==="member"||u.role==="admin");db.requests=p.filter(u=>u.role==="pending");
   snap=rows();
@@ -209,9 +217,21 @@ async function refresh(){try{await load();if(me)go(active)}catch(e){fail(e)}}
 const baseId=n=>me.role==="admin"?db.users.find(u=>u.name===n)?.id:me.id;
 function path(key){const [pid,dk]=key.split("::"),x=db.people.find(p=>p.id===pid)||db.submissions.find(s=>s.personId===pid);
  return baseId(x?.base||(me.role==="admin"?regSelectedBase:me.name))+"/"+pid+"/"+dk}
-async function saveDocBlob(k,f){try{must(await sb.storage.from("berkas").upload(path(k),f,{upsert:true,contentType:f.type}))}catch(e){fail(e);throw e}}
+async function saveDocBlob(k,f){try{must(await sb.storage.from("berkas").upload(path(k),f,{upsert:true,contentType:f.type,cacheControl:"3600"}))}catch(e){fail(e);throw e}}
 async function removeDocBlob(k){const r=await sb.storage.from("berkas").remove([path(k)]);if(r.error)fail(r.error)}
-async function openSavedDoc(p,d){const w=window.open("","_blank");try{const u=must(await sb.storage.from("berkas").createSignedUrl(path(p+"::"+d),120)).signedUrl;if(w)w.location=u;else msg("Izinkan pop-up untuk melihat berkas.")}catch(e){w?.close();fail(e)}}
+const signedDocUrlCache=new Map();
+async function openSavedDoc(p,d){
+ const w=window.open("","_blank");
+ try{
+  const key=path(p+"::"+d),now=Date.now(),cached=signedDocUrlCache.get(key);
+  let u=cached&&cached.until>now?cached.url:null;
+  if(!u){
+   u=must(await sb.storage.from("berkas").createSignedUrl(key,120)).signedUrl;
+   signedDocUrlCache.set(key,{url:u,until:now+110000});
+  }
+  if(w)w.location=u;else msg("Izinkan pop-up untuk melihat berkas.");
+ }catch(e){w?.close();fail(e)}
+}
 function hydrateSavedDocPreviews(){}
 
 // akun
