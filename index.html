@@ -301,7 +301,7 @@ document.addEventListener("submit",async e=>{
  }catch(err){fail(err)}finally{if(b){b.disabled=false;b.innerHTML=t}}
 },true);
 document.addEventListener("click",e=>{if(e.target.closest("[data-go]"))refresh()});
-const keluar=()=>{sb.auth.signOut();logout()};$("#logoutSide").onclick=keluar;$("#logoutTop").onclick=keluar;
+const keluar=async()=>{logout();try{await queue;await sb.auth.signOut()}finally{location.reload()}};$("#logoutSide").onclick=keluar;$("#logoutTop").onclick=keluar;
 load().catch(fail);
 sb.auth.getSession().then(r=>{if(r.data.session)masuk(r.data.session.user).catch(fail)});
 </script>
@@ -419,7 +419,7 @@ function muatHasil(){
     el.dataset.muat=1;
     const {hasil:id,k,v,img}=el.dataset,key=id+k+v;
     if(!URLB.has(key))URLB.set(key,sb.storage.from("berkas").createSignedUrl(path(id+"::"+k),3600).then(r=>{if(r.error)throw r.error;setTimeout(()=>URLB.delete(key),3500000);return r.data.signedUrl}));
-    URLB.get(key).then(u=>{const x=safe(u);el.innerHTML=img?`<a href="${x}" target="_blank" rel="noopener"><img src="${x}" alt="Berkas"></a>`:`<iframe src="${x}" title="Berkas"></iframe><a class="mini-link" href="${x}" target="_blank" rel="noopener">Buka PDF</a>`}).catch(()=>{URLB.delete(key);el.textContent="Gagal memuat berkas"});
+    URLB.get(key).then(u=>{const x=safe(u);el.innerHTML=(img?`<img src="${x}" alt="Berkas">`:`<iframe src="${x}" title="Berkas"></iframe>`)+`<div class="aksi-file"><a class="mini-link" href="${x}" target="_blank" rel="noopener">Buka file</a><a class="mini-link" href="${x}&amp;download=">Unduh file</a></div>`}).catch(()=>{URLB.delete(key);el.textContent="Gagal memuat berkas"});
   }
 }
 new MutationObserver(muatHasil).observe($("#content"),{childList:true,subtree:true,attributes:true,attributeFilter:["hidden"]});
@@ -533,7 +533,7 @@ function orangPangkalan(b){
   antre(b).filter(x=>!x.target).forEach(w=>a.push({id:w.personId||w.id,w}));
   return a.map(o=>({...o,d:{...o.p,...o.w}}));
 }
-function buka(i){PANGKALAN=i===null?null:db.users.filter(u=>u.role==="member")[i].name;go("verifikasi")}
+function buka(i){regDraftFiles={};regRemovedDocs={};PANGKALAN=i===null?null:db.users.filter(u=>u.role==="member")[i].name;go("verifikasi")}
 function verifikasi(){
   const bases=db.users.filter(u=>u.role==="member").map(u=>u.name);
   if(!PANGKALAN)return `<div class="card"><h3>Daftar Pangkalan</h3><div class="tablebox"><table><thead><tr><th>Pangkalan</th><th>Data</th><th>Berkas lengkap</th><th>Status</th><th>Aksi</th></tr></thead><tbody>${bases.map((b,i)=>{const a=orangPangkalan(b),n=antre(b).length;return `<tr><td>${safe(b)}</td><td>${a.length}</td><td>${a.filter(o=>lengkap(o.d)).length}</td><td>${n?n+" menunggu":a.length&&a.every(o=>o.p?.kunci)?"Disetujui & terkunci":a.length?"Belum dikunci":"—"}</td><td><button class="mini-link" onclick="buka(${i})">Periksa data</button></td></tr>`}).join("")||'<tr><td colspan="5">Belum ada pangkalan.</td></tr>'}</tbody></table></div></div>`;
@@ -742,10 +742,7 @@ function ubin(b,f,judul,harap){
   return `<div class="ubin"><b>${judul}</b><div class="muted">${a.length}/10 file${harap!=null?` · ${harap} orang terdaftar`:""}</div>${a.map((n,i)=>`<div class="deret"><span class="lebar nama-file">${safe(n.replace(/^\d+-/,""))}</span><button class="mini-link" onclick="lihatAdm(${r},'${f}',${i})">Lihat</button>${k?"":`<button class="mini-link" onclick="hapusAdm(${r},'${f}',${i})">Hapus</button>`}</div>`).join("")}${k?'<span class="muted">🔒 Terkunci</span>':`<label class="btn secondary" style="display:inline-block;margin-top:8px;cursor:pointer">Kirim berkas<input type="file" multiple hidden accept="image/*,application/pdf" data-adm="${f}" data-ref="${r}"></label>`}</div>`;
 }
 function kartuKolektif(b){
-  const r=refAdm(b),p=r<0?"m":"a"+r,z=0;
-  const berkas=Object.keys(SYARAT).map(who=>lipat(p+who,who+tanda(golonganLengkap(b,who)),Object.keys(SISI).map(g=>lipat(p+who+g,`${who} ${g.toUpperCase()} TPN 2027${tanda(sisiLengkap(b,who,g))}`,`<div class="kisi">${SYARAT[who].map((l,i)=>ubin(b,folder(who,g,i),`${l} ${g}`,orangDi(b,who,g))).join("")}</div>`)).join(""))).join("");
-  const bayar=`<div class="kisi">${ubin(b,"adm-bayar-bindap","Bukti pembayaran Bindap")}${ubin(b,"adm-bayar-peserta","Bukti pembayaran Peserta")}</div>`;
-  return `<div class="card" style="margin-bottom:16px">${lipat(p+"sec1","1. Biodata Pangkalan",`<div class="kisi">${ubin(b,"adm-biodata","Berkas biodata pangkalan")}</div>`)}${lipat(r<0?"sec2":p+"sec2","2. Berkas",berkas)}${lipat(p+"sec3","3. Bukti Pembayaran",bayar)}</div>`;
+  return me.role==="admin"&&!DRIVE.get(b)?'<p class="muted">Link Google Drive belum dipasang.</p>':"";
 }
 document.addEventListener("toggle",e=>{const id=e.target.dataset?.lipat;if(id)e.target.open?BUKA.add(id):BUKA.delete(id)},true);
 async function lihatAdm(r,f,i){
@@ -922,7 +919,7 @@ registration=function(){
   }
   return `<div class="card"><h3>Daftar Pangkalan</h3><div class="tablebox"><table><thead><tr><th>Nama Pangkalan</th><th>Terdaftar</th><th>Mengajukan</th><th>Aksi</th></tr></thead><tbody>${bases.map((b,i)=>{const n=antre(b).length;return `<tr><td>${safe(b)}</td><td>${db.people.filter(p=>p.base===b).length}</td><td>${n}</td><td><button class="mini-link" onclick="bukaTambah(${i})">＋ Tambah</button>${n?`<button class="mini-link" onclick="buka(${i})">Periksa</button>`:""}</td></tr>`}).join("")||'<tr><td colspan="4">Belum ada pangkalan.</td></tr>'}</tbody></table></div></div>`;
 };
-function bukaTambah(i){TAMBAH=i;go("registrasi")}
+function bukaTambah(i){regDraftFiles={};regRemovedDocs={};TAMBAH=i;go("registrasi")}
 document.addEventListener("submit",async e=>{
   const f=e.target;if(f.id!=="tambahForm"||me.role!=="admin")return;e.preventDefault();
   const d=new FormData(f),base=pangkalanSemua()[TAMBAH],name=d.get("name").trim(),role=d.get("role"),gender=d.get("gender"),foto=f.querySelector('[name="foto"]').files[0],tombol=f.querySelector('[type="submit"]');
@@ -1361,8 +1358,8 @@ isiLaporan=function(b){
     const ket=ada&&beres?"Berkas lengkap":!ada&&beres?"Pas foto belum ada":"Berkas belum lengkap";
     return `<tr><td>${i+1}</td><td>${safe(p.name)}</td><td>${safe(p.role||"Peserta")}</td><td class="pf">${foto}</td><td>${ket}</td><td class="ttd"></td></tr>`;
   }).join("");
-  return `<style>@media print{#cetakan .kop-surat{text-align:center;border-bottom:4px double #000;padding-bottom:5px;margin-bottom:8px}#cetakan .kop-surat h1{font-size:16px;margin:0;color:#000}#cetakan .kop-surat h2{margin:0}#cetakan table.kop-ket{width:auto;border-collapse:collapse;font-size:11px}#cetakan table.kop-ket td{border:0!important;padding:1px 10px 1px 0!important;text-align:left;background:none}#cetakan .ttd-blok{break-inside:avoid;page-break-inside:avoid;padding-top:6mm;font-size:11px;color:#000}#cetakan .ttd-blok .tgl{text-align:right;margin:0 0 3mm}#cetakan .ttd-grid{display:grid;grid-template-columns:1fr 1fr;gap:6mm 30mm;text-align:center}#cetakan .ttd-grid p{margin:0}#cetakan .ttd-grid .nama{margin-top:18mm}@page{margin:0}#cetakan .laporan-cetak-pangkalan{padding:8mm 10mm 0}#cetakan .identitas-cetak{margin:0 0 6px!important}#cetakan .identitas-cetak img{width:16mm!important;height:16mm!important;object-fit:contain;display:block;margin:0 auto 2px!important}#cetakan .identitas-cetak h2{font-size:15px!important;margin:0!important}#cetakan .identitas-cetak p{font-size:10px!important;margin:2px 0 0!important}#cetakan .kop-kiri{text-align:left;margin:0 0 8px;font-size:11px;color:#000}#cetakan .kop-kiri h2{text-align:center!important;font-size:14px;margin:0 0 4px}#cetakan .kop-kiri p{margin:2px 0}#cetakan .kop-baris{display:flex;align-items:center;gap:6px;margin:2px 0}#cetakan .kop-kiri .logo-kop{width:10mm;height:10mm;object-fit:contain}#cetakan .daftar-a{font-size:11px}#cetakan .daftar-a th,#cetakan .daftar-a td{padding:3px 6px!important}#cetakan .daftar-a tbody tr{height:17mm!important}#cetakan .daftar-a img{width:11.25mm!important;height:15mm!important;object-fit:cover}#cetakan .daftar-a th:nth-child(4),#cetakan .daftar-a .pf{width:16mm!important}#cetakan .daftar-a .jeda th,#cetakan .daftar-a .jeda td{height:6mm;padding:0!important;border:0!important;background:#fff!important}}</style><section class="laporan-cetak-pangkalan"><header class="kop-kiri"><div class="kop-surat"><h2>DAFTAR ADMINISTRASI PANGKALAN PADA KEGIATAN</h2><h1>TEGAK PRESTASI NASIONAL TAHUN 2027</h1><p>Alamat: Mamuju ........................................</p></div><table class="kop-ket"><tr><td>Tanggal</td><td>:</td></tr><tr><td>Nama pangkalan</td><td>: <b>${safe(b)}</b></td></tr>${["Bindap","Peserta"].map(k=>{const a=orangLaporan(b).filter(p=>(p.role||"Peserta")===k),n=j=>a.filter(p=>jenisLabel(p.gender)===j).length;return `<tr><td>Jumlah ${k.toLowerCase()}</td><td>: ${a.length} orang (PA ${n("PUTRA")}, PI ${n("PUTRI")})</td></tr>`}).join("")}</table></header>
-  <table class="daftar-a"><thead><tr class="jeda"><th colspan="6"></th></tr><tr><th>No</th><th>Nama</th><th>Jabatan</th><th>Pas Foto</th><th>Keterangan</th><th>TTD</th></tr></thead><tbody>${baris||'<tr><td colspan="6">Belum ada data.</td></tr>'}</tbody><tfoot><tr class="jeda"><td colspan="6"></td></tr></tfoot></table><div class="ttd-blok"><p class="tgl">Mamuju, ........ ................................ ............</p><div class="ttd-grid">${["Perwakilan Peserta","Panitia Registrasi","Saksi Peserta","Saksi Panitia"].map(t=>`<div><p>${t}</p><p class="nama">(........................................)</p></div>`).join("")}</div></div></section>`;
+  return `<style>@media print{#cetakan .kop-surat{text-align:center;border-bottom:4px double #000;padding-bottom:5px;margin-bottom:8px}#cetakan .kop-surat h1{font-size:16px;margin:0;color:#000}#cetakan .kop-surat h2{margin:0}#cetakan table.kop-ket{width:auto;border-collapse:collapse;font-size:11px}#cetakan table.kop-ket td{border:0!important;padding:1px 10px 1px 0!important;text-align:left;background:none}#cetakan .ttd-blok{break-inside:avoid;page-break-inside:avoid;padding-top:6mm;font-size:11px;color:#000}#cetakan .ttd-blok .tgl{text-align:right;margin:0 0 3mm}#cetakan .ttd-grid{display:grid;grid-template-columns:1fr 1fr;gap:6mm 30mm;text-align:center}#cetakan .ttd-grid p{margin:0}@page{margin:0}#cetakan .laporan-cetak-pangkalan{padding:8mm 10mm 0}#cetakan .identitas-cetak{margin:0 0 6px!important}#cetakan .identitas-cetak img{width:16mm!important;height:16mm!important;object-fit:contain;display:block;margin:0 auto 2px!important}#cetakan .identitas-cetak h2{font-size:15px!important;margin:0!important}#cetakan .identitas-cetak p{font-size:10px!important;margin:2px 0 0!important}#cetakan .kop-kiri{text-align:left;margin:0 0 8px;font-size:11px;color:#000}#cetakan .kop-kiri h2{text-align:center!important;font-size:14px;margin:0 0 4px}#cetakan .kop-kiri p{margin:2px 0}#cetakan .kop-baris{display:flex;align-items:center;gap:6px;margin:2px 0}#cetakan .kop-kiri .logo-kop{width:10mm;height:10mm;object-fit:contain}#cetakan .daftar-a{font-size:11px}#cetakan .daftar-a th,#cetakan .daftar-a td{padding:3px 6px!important}#cetakan .daftar-a tbody tr{height:17mm!important}#cetakan .daftar-a img{width:11.25mm!important;height:15mm!important;object-fit:cover}#cetakan .daftar-a th:nth-child(4),#cetakan .daftar-a .pf{width:16mm!important}#cetakan .daftar-a .jeda th,#cetakan .daftar-a .jeda td{height:6mm;padding:0!important;border:0!important;background:#fff!important}}</style><section class="laporan-cetak-pangkalan"><header class="kop-kiri"><div class="kop-surat"><h2>DAFTAR ADMINISTRASI PANGKALAN PADA KEGIATAN</h2><h1>TEGAK PRESTASI NASIONAL TAHUN 2027</h1><p>Alamat: Mamuju ........................................</p></div><table class="kop-ket"><tr><td>Tanggal</td><td>:</td></tr><tr><td>Nama pangkalan</td><td>: <b>${safe(b)}</b></td></tr>${["Bindap","Peserta"].map(k=>{const a=orangLaporan(b).filter(p=>(p.role||"Peserta")===k),n=j=>a.filter(p=>jenisLabel(p.gender)===j).length;return `<tr><td>Jumlah ${k.toLowerCase()}</td><td>: ${a.length} orang (PA ${n("PUTRA")}, PI ${n("PUTRI")})</td></tr>`}).join("")}</table></header>
+  <table class="daftar-a"><thead><tr class="jeda"><th colspan="6"></th></tr><tr><th>No</th><th>Nama</th><th>Jabatan</th><th>Pas Foto</th><th>Keterangan</th><th>TTD</th></tr></thead><tbody>${baris||'<tr><td colspan="6">Belum ada data.</td></tr>'}</tbody><tfoot><tr class="jeda"><td colspan="6"></td></tr></tfoot></table><div class="ttd-blok"><p class="tgl">Mamuju, ........ ................................ ............</p><div class="ttd-grid">${["Perwakilan Peserta","Panitia Registrasi","Saksi Peserta","Saksi Panitia"].map(t=>`<div><p>${t}</p><p class="ttd-nama" style="display:block;text-align:center;margin:18mm auto 0;width:100%">(........................................)</p></div>`).join("")}</div></div></section>`;
 };
 // Akun pangkalan hanya melihat laporan data pangkalannya; tidak mencetak klasemen/skor lomba.
 const laporanCetakSebelumnya=reports;
@@ -1542,6 +1539,38 @@ go=function(p){
   if(p==="dashboard"&&!ada)isi.querySelectorAll(".card.notif").forEach(c=>{if(c.textContent.includes("Administrasi"))c.firstChild.textContent="Menunggu Admin memberikan link Google Drive. Pengajuan bisa dikirim setelah link terpasang. "});
 };
 </script>
+
+<style id="tampilan-tenang">
+:root{--bg:#141512;--panel:#1b1c18;--panel2:#20211d;--line:#30312a;--gold:#bda36d;--gold2:#e6d6ac}
+.card{box-shadow:none;border-radius:14px}
+.profil .av{width:88px;height:88px;border-width:1px}
+.info{gap:12px}
+.settings-fold{margin-top:12px}
+.aksi-file{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+button,.btn,.mini-link,input,select,textarea{transition:background-color .2s,border-color .2s,transform .15s,filter .2s}
+button:hover,.btn:hover{filter:brightness(1.12)}
+button:active,.btn:active{transform:scale(.97)}
+input:focus,select:focus,textarea:focus{border-color:var(--gold);outline:2px solid rgba(189,163,109,.25)}
+tbody tr{transition:background-color .2s}
+tbody tr:hover{background:rgba(230,214,172,.04)}
+.halaman-masuk{animation:masuk .3s ease-out}
+@keyframes masuk{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+<script>
+// animasi halus saat pindah menu, pengaturan admin diringkas
+const FOLD_BUKA=new Set();let halamanLalu=null;
+const goTenang=go;go=function(p){
+  goTenang(p);const c=$("#content");
+  if(p!==halamanLalu){halamanLalu=p;c.classList.remove("halaman-masuk");void c.offsetWidth;c.classList.add("halaman-masuk")}
+  if(p==="pengaturan"&&me?.role==="admin")c.querySelectorAll(":scope > .card").forEach(k=>{
+    const h=k.querySelector(":scope > h3");if(!h)return;
+    const d=document.createElement("details"),j=h.textContent,sm=document.createElement("summary"),isi=document.createElement("div");
+    d.className="settings-fold";sm.innerHTML="<span></span>";sm.firstChild.textContent=j;isi.className="fold-content";h.remove();
+    isi.append(...k.childNodes);d.append(sm,isi);d.open=FOLD_BUKA.has(j);
+    d.ontoggle=()=>d.open?FOLD_BUKA.add(j):FOLD_BUKA.delete(j);k.replaceWith(d)});
+};
+</script>
 </body></html>
 <style id="kartu-verifikasi-profesional-v2">
 #content .baris-ver{display:flex!important;flex-direction:row!important;align-items:center!important;flex-wrap:wrap!important;gap:18px!important;padding:14px!important;min-height:0!important;overflow:visible!important}
@@ -1570,3 +1599,10 @@ go=function(p){
 #content .baris-ver .kartu-identitas .wajah{width:60px!important;height:80px!important;min-width:60px!important;max-width:60px!important}
 #content .baris-ver .kartu-identitas .btn-unduh-foto{padding:4px 5px!important;font-size:8px!important}}
 </style>
+<style>@media print{
+#cetakan .ttd-grid>div{display:flex!important;flex-direction:column!important;align-items:center!important}
+#cetakan .ttd-grid p{width:100%!important;padding:0!important;text-align:center!important}
+#cetakan table.kop-ket{width:auto!important;min-width:0!important;table-layout:auto!important;margin:0!important}
+#cetakan table.kop-ket td{width:auto!important;white-space:nowrap!important;text-align:left!important}
+#cetakan table.kop-ket td:first-child{width:32mm!important;padding-right:2mm!important}
+}</style>
